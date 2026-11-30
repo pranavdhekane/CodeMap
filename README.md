@@ -161,38 +161,42 @@ Commit small and often. One idea per commit. No "wip" or "changes" messages.
 
 ---
 
-## 6. Cloud authentication setup
+## 6. Running the app (Local & Cloud)
 
-The cloud login uses Supabase Auth through a small FastAPI API. No Supabase SDK is
-required.
+- **Offline local mode** (no Supabase required): copy `.env.example` to `.env` at the repo root and set `RUN_LOCAL=true`.
+- **Cloud mode** (Supabase Auth via FastAPI, no Supabase SDK required):
+  1. Keep `RUN_LOCAL=false` in `.env` (or omit it).
+  2. In Supabase, open **Project Settings -> API** and copy the project URL and publishable key.
+  3. Copy `backend/.env.example` to `backend/.env` and fill in those two values.
+  4. In Supabase **Authentication -> Providers -> Email**, keep email/password enabled. For quick local testing, either disable email confirmation or confirm the new account from the email Supabase sends.
 
-1. In Supabase, open **Project Settings -> API** and copy the project URL and
-   publishable key.
-2. Copy `backend/.env.example` to `backend/.env` and fill in those two values.
-3. In Supabase **Authentication -> Providers -> Email**, keep email/password
-   enabled. For quick local testing, either disable email confirmation or confirm
-   the new account from the email Supabase sends.
-4. Start the API from the repository root:
+### Start the backend (Terminal 1, from the repository root)
 
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate
-   pip install -r backend/requirements.txt
-   uvicorn backend.app.main:app --reload
-   ```
+**Windows (PowerShell):**
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r backend/requirements.txt
+uvicorn backend.app.main:app --reload
+```
 
-5. In another terminal, start the frontend:
+**macOS / Linux:**
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+uvicorn backend.app.main:app --reload
+```
 
-   ```bash
-   cd frontend
-   npm install
-   npm run dev --workspace web
-   ```
+### Start the frontend (Terminal 2, from the repository root)
 
-Open `http://localhost:5173`, create an account, and sign in. The frontend stores
-the session in `localStorage` only when the remember box is checked; otherwise it
-uses `sessionStorage`. The API validates protected requests against Supabase's
-`/auth/v1/user` endpoint.
+```bash
+cd frontend
+npm install
+npm run dev --workspace web
+```
+
+Open `http://localhost:5173`. In cloud mode, create an account and sign in (the frontend stores the session in `localStorage` when remember is checked, or `sessionStorage` otherwise, and the API validates protected requests against Supabase's `/auth/v1/user` endpoint). In local mode, it signs in locally without Supabase.
 
 ---
 
