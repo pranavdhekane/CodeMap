@@ -27,9 +27,6 @@ from ..core.engine import db
 from .auth import bearer_token, current_user
 from .config import is_local_mode
 
-def _set_user(user: dict) -> None:
-    db.set_user_context(user.get("id"))
-
 router = APIRouter(prefix="/api")
 db.init_db()
 
@@ -69,20 +66,17 @@ def algorithms() -> dict[str, Any]:
 
 @router.post("/projects", status_code=201)
 def create_project(body: ProjectRequest, user: User) -> dict[str, Any]:
-    _set_user(user)
     project_id = db.create_project(body.name, body.description, body.repo_url)
     return db.get_project(project_id)
 
 
 @router.get("/projects")
 def list_projects(user: User) -> dict[str, Any]:
-    _set_user(user)
     return {"projects": db.list_projects()}
 
 
 @router.get("/projects/{project_id}")
 def get_project(project_id: int, user: User) -> dict[str, Any]:
-    _set_user(user)
     project = db.get_project(project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -91,7 +85,6 @@ def get_project(project_id: int, user: User) -> dict[str, Any]:
 
 @router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(project_id: int, user: User) -> Response:
-    _set_user(user)
     deleted = db.delete_project(project_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -117,7 +110,6 @@ async def upload_project_zip(
     ):
         raise HTTPException(status_code=400, detail="Only .zip files are supported")
 
-    _set_user(user)
     proj_name = name.strip() if name and name.strip() else Path(filename).stem
     if not proj_name:
         proj_name = "unnamed-project"
@@ -173,7 +165,6 @@ async def upload_project_zip(
 @router.post("/projects/seed-demo", status_code=201)
 def seed_demo_project(user: User) -> dict[str, Any]:
     """Analyzes a built-in sample project and persists its analysis for instant exploration."""
-    _set_user(user)
     demo_path = os.path.join(
         os.path.dirname(__file__), "..", "..", "Main_Algo_draft", "tests", "fixtures", "seeded_project"
     )
@@ -197,7 +188,6 @@ def analyze(
     body: AnalyzeRequest, background_tasks: BackgroundTasks, user: User
 ) -> dict[str, Any]:
     """Validate the request, queue a run, and process it in the background."""
-    _set_user(user)
     raw_input = {"project_path": body.project_path, "options": body.options}
     try:
         run_id, data = engine.submit(
