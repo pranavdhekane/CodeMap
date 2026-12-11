@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { Navbar } from "@/sections/Navbar/Navbar"
 import { Footer } from "@/sections/Footer/Footer"
 import { TweaksPanel } from "@/components/TweaksPanel"
@@ -41,25 +41,34 @@ export function DashboardPage({
   const [activeScope, setActiveScope] = useState<ScopeFilter>("ALL")
   const [activeSort, setActiveSort] = useState<SortCriteria>("RECENT")
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [reloadToken, setReloadToken] = useState(0)
 
-  const loadProjects = useCallback(async () => {
-    try {
-      setIsLoading(true)
-      setErrorMessage(null)
-      const items = await fetchProjects()
-      const mapped = items.map((item, idx) => projectItemToUi(item, idx))
-      setProjects(mapped)
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to load projects"
-      setErrorMessage(msg)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+  const loadProjects = () => {
+    setIsLoading(true)
+    setErrorMessage(null)
+    setReloadToken((count) => count + 1)
+  }
 
   useEffect(() => {
-    void loadProjects()
-  }, [loadProjects])
+    let active = true
+    void fetchProjects()
+      .then((items) => {
+        if (!active) return
+        setProjects(items.map((item, idx) => projectItemToUi(item, idx)))
+        setErrorMessage(null)
+      })
+      .catch((err: unknown) => {
+        if (!active) return
+        const msg = err instanceof Error ? err.message : "Failed to load projects"
+        setErrorMessage(msg)
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [reloadToken])
 
   const handleSeedDemo = async () => {
     try {
