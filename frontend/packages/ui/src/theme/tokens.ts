@@ -1,51 +1,50 @@
 export const colors = {
-  paper: "#F7F5F0",
-  ink: "#0E0E10",
-  hairline: "#E3DFD6",
-  accent: "#4B2BB5",
-  gold: "#B8923A",
-  ivory: "#F7F5F0",
+  paper: "var(--editorial-paper)",
+  ink: "var(--editorial-ink)",
+  hairline: "var(--editorial-hairline)",
+  accent: "var(--editorial-accent)",
+  success: "var(--status-success)",
+  ivory: "var(--editorial-ivory)",
 
   // Surfaces & Hovers
-  surfaceWhite: "#FFFFFF",
-  surfaceContainer: "#F0EEE9",
-  surfaceContainerLow: "#F5F3EE",
-  buttonHover: "#2A2A30",
-  rowHover: "#EFECE4",
+  surfaceWhite: "var(--surface)",
+  surfaceContainer: "var(--surface-muted)",
+  surfaceContainerLow: "var(--surface-subtle)",
+  buttonHover: "var(--primary-hover)",
+  rowHover: "var(--surface-hover)",
 
-  // Dark Inverted Chamber
-  darkSurface: "#0E0E10",
-  darkSurfaceElevated: "#161618",
-  darkSurfacePanel: "#141417",
-  darkHairline: "#2A2A30",
-  darkMuted: "#858386",
-  darkSubtle: "#47464A",
+  // Theme-aware graph and panel surfaces
+  darkSurface: "var(--surface)",
+  darkSurfaceElevated: "var(--surface-muted)",
+  darkSurfacePanel: "var(--surface-subtle)",
+  darkHairline: "var(--editorial-hairline)",
+  darkMuted: "var(--muted-foreground)",
+  darkSubtle: "var(--muted-foreground)",
 
   // Status & Accents
-  error: "#BA1A1A",
-  warning: "#EBC164",
+  error: "var(--destructive)",
+  warning: "var(--status-warning)",
 } as const
 
 export const fonts = {
-  sans: "'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-  serif: "'Newsreader', Georgia, serif",
-  mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
+  sans: "var(--font-sans)",
+  mono: "var(--font-mono)",
 } as const
 
 export const typography = {
   display: {
     fontFamily: fonts.sans,
-    fontSize: "56px",
-    lineHeight: "64px",
+    fontSize: "40px",
+    lineHeight: "48px",
     letterSpacing: "-0.03em",
-    fontWeight: "300",
+    fontWeight: "600",
   },
   displayMobile: {
     fontFamily: fonts.sans,
-    fontSize: "36px",
+    fontSize: "32px",
     lineHeight: "44px",
     letterSpacing: "-0.02em",
-    fontWeight: "300",
+    fontWeight: "600",
   },
   headlineLg: {
     fontFamily: fonts.sans,
@@ -76,21 +75,21 @@ export const typography = {
     fontWeight: "600",
   },
   bodyLg: {
-    fontFamily: fonts.serif,
-    fontSize: "19px",
+    fontFamily: fonts.sans,
+    fontSize: "18px",
     lineHeight: "30px",
     letterSpacing: "-0.005em",
     fontWeight: "400",
   },
   bodyMd: {
-    fontFamily: fonts.serif,
+    fontFamily: fonts.sans,
     fontSize: "16px",
     lineHeight: "26px",
     letterSpacing: "0em",
     fontWeight: "400",
   },
   bodySm: {
-    fontFamily: fonts.serif,
+    fontFamily: fonts.sans,
     fontSize: "14px",
     lineHeight: "22px",
     letterSpacing: "0em",
@@ -110,18 +109,18 @@ export const typography = {
     letterSpacing: "0em",
     fontWeight: "400",
   },
-  labelCaps: {
+  label: {
     fontFamily: fonts.sans,
-    fontSize: "11px",
+    fontSize: "12px",
     lineHeight: "14px",
-    letterSpacing: "0.12em",
+    letterSpacing: "0em",
     fontWeight: "700",
   },
-  labelMono: {
+  codeLabel: {
     fontFamily: fonts.mono,
-    fontSize: "11px",
+    fontSize: "12px",
     lineHeight: "16px",
-    letterSpacing: "0.04em",
+    letterSpacing: "0em",
     fontWeight: "500",
   },
 } as const
@@ -140,8 +139,8 @@ export const spacing = {
 
 export const radius = {
   none: "0px",
-  sm: "2px",
-  interactive: "2px",
+  sm: "6px",
+  interactive: "8px",
   full: "9999px",
 } as const
 

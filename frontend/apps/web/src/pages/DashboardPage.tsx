@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from "react"
 import { Navbar } from "@/sections/Navbar/Navbar"
 import { Footer } from "@/sections/Footer/Footer"
-import { TweaksPanel } from "@/components/TweaksPanel"
 import { DashboardHeader } from "@/sections/Dashboard/DashboardHeader"
 import {
   FilterBar,
@@ -11,10 +10,7 @@ import {
 import { ProjectList } from "@/sections/Dashboard/ProjectList"
 import { EmptyState } from "@/sections/Dashboard/EmptyState"
 import { UploadModal } from "@/sections/Dashboard/UploadModal"
-import {
-  dashboardContent,
-  type DummyProject,
-} from "@/config/content/dashboard"
+import { type DummyProject } from "@/config/content/dashboard"
 import {
   fetchProjects,
   seedDemoProject,
@@ -58,8 +54,24 @@ export function DashboardPage({
   }, [])
 
   useEffect(() => {
-    void loadProjects()
-  }, [loadProjects])
+    let active = true
+    void fetchProjects()
+      .then((items) => {
+        if (active) setProjects(items.map(projectItemToUi))
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setErrorMessage(
+            error instanceof Error ? error.message : "Failed to load projects"
+          )
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleSeedDemo = async () => {
     try {
@@ -70,7 +82,9 @@ export function DashboardPage({
       setProjects((prev) => [uiProject, ...prev])
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : "Failed to load pre-analyzed demo project"
+        err instanceof Error
+          ? err.message
+          : "Failed to load pre-analyzed demo project"
       setErrorMessage(msg)
     } finally {
       setIsSeeding(false)
@@ -118,16 +132,16 @@ export function DashboardPage({
       await deleteProject(parseInt(project.id, 10))
       setProjects((prev) => prev.filter((p) => p.id !== project.id))
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to remove project"
+      const msg =
+        err instanceof Error ? err.message : "Failed to remove project"
       alert(msg)
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-paper font-sans text-ink antialiased selection:bg-accent selection:text-paper">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-paper font-sans text-ink antialiased">
       <Navbar
         isAuthenticated={true}
-        userEmail={dashboardContent.nav.userEmail}
         onNavigateLanding={onNavigateLanding}
         onNavigateDashboard={() => {
           setSearchQuery("")
@@ -137,15 +151,15 @@ export function DashboardPage({
         onSignOut={onSignOut || onNavigateLanding}
       />
 
-      <main className="mx-auto flex w-full max-w-[1440px] flex-grow flex-col px-6 py-8 md:px-12 md:py-12">
+      <main className="mx-auto flex w-full max-w-6xl flex-grow flex-col px-5 py-8 md:px-8 md:py-10">
         <DashboardHeader onNewProject={() => setIsModalOpen(true)} />
 
         {errorMessage && (
-          <div className="mb-6 flex items-center justify-between border border-red-500/30 bg-red-50 px-4 py-3 text-red-800">
-            <span className="font-mono text-xs">{errorMessage}</span>
+          <div className="mb-6 flex items-center justify-between border border-destructive/25 bg-danger-soft px-4 py-3 text-destructive">
+            <span className="font-sans text-xs">{errorMessage}</span>
             <button
               onClick={() => void loadProjects()}
-              className="cursor-pointer border border-red-400 bg-white px-2.5 py-1 font-mono text-xs font-bold text-red-700 hover:bg-red-50"
+              className="cursor-pointer border border-destructive/25 bg-surface-white px-2.5 py-1 font-sans text-xs font-bold text-destructive hover:bg-danger-soft"
             >
               Retry
             </button>
@@ -166,8 +180,8 @@ export function DashboardPage({
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <div className="mb-4 size-6 animate-spin rounded-full border-2 border-ink border-t-transparent" />
-            <span className="font-mono text-xs tracking-wider text-neutral-500 uppercase">
-              Loading projects from CodeMap engine...
+            <span className="font-sans text-xs tracking-normal text-muted-foreground">
+              Loading projects…
             </span>
           </div>
         ) : filteredAndSortedProjects.length > 0 ? (
@@ -194,7 +208,6 @@ export function DashboardPage({
       )}
 
       <Footer />
-      <TweaksPanel />
     </div>
   )
 }

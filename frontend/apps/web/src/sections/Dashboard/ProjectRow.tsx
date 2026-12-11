@@ -1,4 +1,4 @@
-import { Trash2 } from "lucide-react"
+import { Trash2, Folder } from "lucide-react"
 import type { DummyProject } from "@/config/content/dashboard"
 
 interface ProjectRowProps {
@@ -11,19 +11,28 @@ export function ProjectRow({ project, onClick, onDelete }: ProjectRowProps) {
   return (
     <article
       onClick={() => onClick?.(project)}
-      className="group relative grid cursor-pointer grid-cols-1 items-center gap-2 border-b border-hairline px-3 py-4 text-left transition-colors duration-150 hover:bg-row-hover md:grid-cols-12 md:gap-4 md:px-4"
+      tabIndex={0}
+      aria-label={`Open ${project.name}`}
+      onKeyDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          (event.key === "Enter" || event.key === " ")
+        ) {
+          event.preventDefault()
+          onClick?.(project)
+        }
+      }}
+      className="group relative grid cursor-pointer grid-cols-1 items-center gap-2 px-3 py-4 text-left transition-colors duration-150 hover:bg-row-hover md:grid-cols-12 md:gap-4 md:px-4"
     >
-      {/* Col 1: Name and Diamond */}
+      {/* Project name */}
       <div className="flex items-center gap-3 md:col-span-4">
-        <span className="inline-block font-mono text-xs text-gold transition-transform duration-200 select-none group-hover:rotate-45">
-          ◆
-        </span>
+        <Folder className="size-5 shrink-0 text-accent" strokeWidth={1.75} />
         <div className="flex flex-col">
           <span className="font-sans text-[17px] font-semibold text-ink transition-colors group-hover:text-accent">
             {project.name}
           </span>
           {project.subtitle && (
-            <span className="font-serif text-sm text-neutral-500 italic md:hidden">
+            <span className="font-sans text-sm text-muted-foreground md:hidden">
               {project.subtitle}
             </span>
           )}
@@ -31,12 +40,12 @@ export function ProjectRow({ project, onClick, onDelete }: ProjectRowProps) {
       </div>
 
       {/* Col 2: Timestamp */}
-      <div className="font-mono text-[11px] text-neutral-500 md:col-span-2">
+      <div className="font-sans text-xs text-muted-foreground md:col-span-2">
         {project.uploadedAt}
       </div>
 
       {/* Col 3: Graph Metrics */}
-      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[12px] text-ink md:col-span-4">
+      <div className="flex flex-wrap items-center gap-1.5 font-sans text-xs text-ink md:col-span-4">
         <span>{project.modules} modules</span>
         <span className="text-neutral-300">·</span>
         <span>{project.edges} edges</span>
@@ -44,19 +53,19 @@ export function ProjectRow({ project, onClick, onDelete }: ProjectRowProps) {
 
         {project.cycles > 0 ? (
           <span
-            className="inline-flex items-center gap-1 border border-red-600/30 bg-red-100/50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-red-700"
+            className="inline-flex items-center gap-1 border border-destructive/25 bg-danger-soft px-1.5 py-0.5 font-sans text-xs font-semibold text-destructive"
             title={project.cycleNote || "Circular dependency flagged"}
           >
-            <span className="size-1 bg-red-600" />
-            {project.cycles} cycle{project.cycles > 1 ? "s" : ""} (flagged)
+            <span className="size-1 bg-destructive" />
+            {project.cycles} cycle{project.cycles > 1 ? "s" : ""}
           </span>
         ) : (
-          <span className="text-neutral-500">0 cycles</span>
+          <span className="text-muted-foreground">0 cycles</span>
         )}
       </div>
 
       {/* Col 4: Size */}
-      <div className="font-mono text-[11px] text-neutral-500 md:col-span-1 md:text-right">
+      <div className="font-sans text-xs text-muted-foreground md:col-span-1 md:text-right">
         {project.size}
       </div>
 
@@ -70,12 +79,12 @@ export function ProjectRow({ project, onClick, onDelete }: ProjectRowProps) {
               e.stopPropagation()
               onDelete(project)
             }}
-            className="rounded p-1 text-neutral-400 opacity-0 transition-all hover:bg-red-50 hover:text-red-700 group-hover:opacity-100"
+            className="rounded p-1 text-muted-foreground opacity-100 transition-colors hover:bg-danger-soft hover:text-destructive"
           >
             <Trash2 className="size-4" />
           </button>
         )}
-        <span className="text-lg text-ink transition-transform duration-150 group-hover:translate-x-1 group-hover:text-accent">
+        <span className="text-lg text-ink transition-transform duration-150 group-hover:text-accent">
           →
         </span>
       </div>

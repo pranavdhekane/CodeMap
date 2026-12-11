@@ -8,13 +8,17 @@ interface EmptyStateProps {
   isSeeding?: boolean
 }
 
-export function EmptyState({ onNewProject, onSeedDemo, isSeeding }: EmptyStateProps) {
+export function EmptyState({
+  onNewProject,
+  onSeedDemo,
+  isSeeding,
+}: EmptyStateProps) {
   const { emptyState } = dashboardContent
 
   return (
     <section className="flex w-full flex-col items-center justify-center py-20 text-center md:py-28">
       {/* 32px Folder icon in framed square box */}
-      <div className="mb-6 flex size-16 items-center justify-center border border-hairline bg-surface-container-low text-ink">
+      <div className="mb-6 flex size-14 items-center justify-center rounded-xl border border-hairline bg-surface-container-low text-ink">
         <FolderOpen className="size-8 text-ink" strokeWidth={1.5} />
       </div>
 
@@ -22,20 +26,14 @@ export function EmptyState({ onNewProject, onSeedDemo, isSeeding }: EmptyStatePr
         {emptyState.title}
       </h2>
 
-      <p className="mb-8 max-w-md font-serif text-base text-neutral-600 italic md:text-lg">
+      <p className="mb-8 max-w-md font-sans text-base text-muted-foreground md:text-lg">
         {emptyState.description}
       </p>
 
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <Button
-          size="lg"
-          onClick={onNewProject}
-          className="group cursor-pointer gap-3 rounded-[2px] bg-ink px-6 py-3.5 font-sans text-xs font-bold tracking-[0.12em] text-paper uppercase transition-all duration-150 hover:bg-[#2A2A30] active:scale-[0.98]"
-        >
+        <Button size="lg" onClick={onNewProject} className="gap-2">
           <span>{emptyState.cta}</span>
-          <span className="transition-transform duration-150 group-hover:translate-x-1">
-            →
-          </span>
+          <span className="transition-transform duration-150">→</span>
         </Button>
 
         {onSeedDemo && (
@@ -44,15 +42,16 @@ export function EmptyState({ onNewProject, onSeedDemo, isSeeding }: EmptyStatePr
             size="lg"
             onClick={onSeedDemo}
             disabled={isSeeding}
-            className="cursor-pointer gap-2 rounded-[2px] border border-hairline bg-surface-white px-5 py-3.5 font-sans text-xs font-bold tracking-[0.12em] text-ink uppercase hover:bg-row-hover active:scale-[0.98]"
+            className="gap-2"
           >
-            <span>{isSeeding ? "Analyzing Demo..." : "Explore Pre-Analyzed Demo"}</span>
+            <span>
+              {isSeeding ? "Loading demo…" : "Explore a sample project"}
+            </span>
           </Button>
         )}
       </div>
 
-      <div className="mt-8 flex items-center gap-2 font-mono text-[11px] text-neutral-400">
-        <span className="text-gold">◆</span>
+      <div className="mt-8 flex items-center gap-2 font-sans text-xs text-muted-foreground">
         <span>{emptyState.privacyBadge}</span>
       </div>
     </section>

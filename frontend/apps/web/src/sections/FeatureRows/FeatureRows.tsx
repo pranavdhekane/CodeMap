@@ -5,20 +5,20 @@ export function FeatureRows() {
 
   return (
     <section
-      className="mx-auto max-w-[1440px] border-b border-hairline px-4 py-16 sm:px-6 md:px-12 md:py-20"
+      className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-16"
       id="features-list"
     >
       {/* Header */}
-      <div className="mb-12 flex flex-col justify-between text-left md:flex-row md:items-baseline">
+      <div className="mb-8 flex flex-col justify-between text-left md:flex-row md:items-baseline">
         <div>
-          <div className="mb-2 font-mono text-[11px] font-medium tracking-wider text-neutral-500 uppercase">
+          <div className="mb-2 font-sans text-sm font-medium text-accent">
             {featureRows.index}
           </div>
-          <h2 className="font-sans text-3xl font-bold tracking-tight text-ink md:text-4xl">
+          <h2 className="font-sans text-2xl font-semibold tracking-tight text-ink md:text-3xl">
             {featureRows.title}
           </h2>
         </div>
-        <p className="mt-4 max-w-md text-left font-serif text-[15px] text-neutral-600 md:mt-0 md:text-[16px]">
+        <p className="mt-4 max-w-md text-left font-sans text-[15px] text-muted-foreground md:mt-0 md:text-[16px]">
           {featureRows.description}
         </p>
       </div>
@@ -33,12 +33,12 @@ export function FeatureRows() {
             <div className="font-sans text-[16px] font-semibold text-ink md:col-span-3 md:text-[18px]">
               {item.name}
             </div>
-            <div className="font-serif text-[15px] text-neutral-600 md:col-span-5 md:text-[16px]">
+            <div className="font-sans text-[15px] text-muted-foreground md:col-span-5 md:text-[16px]">
               {item.desc}
             </div>
-            <div className="text-left font-mono text-xs md:col-span-4 md:text-right">
+            <div className="text-left font-sans text-xs md:col-span-4 md:text-right">
               <code
-                className={`inline-block border border-hairline px-2 py-1 ${
+                className={`inline-block max-w-full rounded-md border border-hairline px-2 py-1 break-words ${
                   item.isAccent
                     ? "bg-surface-container font-semibold text-accent"
                     : "bg-surface-container text-ink"

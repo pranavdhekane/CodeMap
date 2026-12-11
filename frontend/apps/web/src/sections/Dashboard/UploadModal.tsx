@@ -6,7 +6,7 @@ import {
   type DragEvent,
   type ChangeEvent,
 } from "react"
-import { Upload, FileArchive, X, AlertCircle } from "lucide-react"
+import { Upload, FileArchive, X, AlertCircle, LoaderCircle } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { dashboardContent, type DummyProject } from "@/config/content/dashboard"
 import { uploadProjectZip, projectItemToUi } from "@/api/projects"
@@ -35,11 +35,24 @@ export function UploadModal({
     sizeBytes: number
   } | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
-  const [loadingProgress, setLoadingProgress] = useState(20)
-  const [logIndex, setLogIndex] = useState(0)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const previousFocus = document.activeElement as HTMLElement | null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    dialogRef.current
+      ?.querySelector<HTMLInputElement>("input[type='text']")
+      ?.focus()
+    return () => {
+      document.body.style.overflow = previousOverflow
+      previousFocus?.focus()
+    }
+  }, [isOpen])
 
   const handleResetAndClose = useCallback(() => {
     setStage("IDLE")
@@ -55,6 +68,25 @@ export function UploadModal({
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && stage !== "LOADING") {
         handleResetAndClose()
+      }
+      if (e.key === "Tab") {
+        const controls = dialogRef.current?.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), input:not(:disabled):not([type='file']), [tabindex='0']"
+        )
+        if (!controls?.length) {
+          e.preventDefault()
+          dialogRef.current?.focus()
+          return
+        }
+        const first = controls[0]
+        const last = controls[controls.length - 1]
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault()
+          first.focus()
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown)
@@ -123,69 +155,62 @@ export function UploadModal({
 
     if (stage === "SELECTED" && rawFile) {
       setStage("LOADING")
-      setLoadingProgress(25)
-      setLogIndex(0)
       setErrorMessage(null)
-
-      const timer = setInterval(() => {
-        setLoadingProgress((prev) => {
-          if (prev < 80) {
-            const next = prev + 14
-            if (next >= 40 && next < 65) setLogIndex(2)
-            if (next >= 65) setLogIndex(3)
-            return next
-          }
-          return prev
-        })
-      }, 250)
 
       try {
         const createdProject = await uploadProjectZip(rawFile, projectName)
-        clearInterval(timer)
-        setLoadingProgress(100)
-        setLogIndex(4)
 
         const uiProject = projectItemToUi(createdProject, 0)
-        setTimeout(() => {
-          onProjectCreated(uiProject)
-          handleResetAndClose()
-        }, 500)
+        onProjectCreated(uiProject)
+        handleResetAndClose()
       } catch (err: unknown) {
-        clearInterval(timer)
         setStage("SELECTED")
-        const message = err instanceof Error ? err.message : "Failed to analyze project archive"
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to analyze project archive"
         setErrorMessage(message)
       }
     }
   }
 
-  const filledBlocks = Math.floor(loadingProgress / 10)
-  const emptyBlocks = Math.max(0, 10 - filledBlocks)
-  const asciiBar = `[${"■".repeat(filledBlocks)}${"□".repeat(emptyBlocks)}]`
-
   return (
     <div
-      onClick={handleResetAndClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E0E10]/35 p-4 transition-opacity"
+      onClick={() => {
+        if (stage !== "LOADING") handleResetAndClose()
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 transition-opacity"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="relative flex w-full max-w-[560px] flex-col gap-6 rounded-[2px] border border-hairline bg-paper p-6 text-left transition-all md:p-8"
+        role="dialog"
+        aria-modal="true"
+        aria-busy={stage === "LOADING"}
+        aria-labelledby="upload-title"
+        className="relative flex max-h-[90dvh] w-full max-w-[560px] flex-col gap-6 overflow-y-auto rounded-xl border border-hairline bg-surface-white p-6 text-left transition-all md:p-8"
       >
         {/* Header */}
         <div className="flex items-start justify-between">
           <div>
-            <span className="font-mono text-[10px] tracking-widest text-neutral-500 uppercase">
+            <span className="font-sans text-xs tracking-normal text-muted-foreground">
               {uploadModal.tag}
             </span>
-            <h3 className="font-sans text-xl font-bold tracking-tight text-ink md:text-2xl">
+            <h3
+              id="upload-title"
+              className="font-sans text-xl font-bold tracking-tight text-ink md:text-2xl"
+            >
               {uploadModal.title}
             </h3>
           </div>
           <button
             type="button"
-            onClick={handleResetAndClose}
+            onClick={() => {
+              if (stage !== "LOADING") handleResetAndClose()
+            }}
             aria-label={uploadModal.closeAria}
+            disabled={stage === "LOADING"}
             className="flex size-8 cursor-pointer items-center justify-center border border-hairline font-sans text-sm text-ink transition-colors hover:bg-row-hover"
           >
             <X className="size-4" strokeWidth={1.5} />
@@ -194,9 +219,12 @@ export function UploadModal({
 
         {/* Error message */}
         {errorMessage && (
-          <div className="flex items-start gap-2 border border-red-500/30 bg-red-50 p-3 text-red-800">
-            <AlertCircle className="size-4 shrink-0 mt-0.5 text-red-600" />
-            <p className="font-mono text-[12px] leading-tight">{errorMessage}</p>
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-md border border-destructive/25 bg-danger-soft p-3 text-destructive"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+            <p className="font-sans text-xs leading-tight">{errorMessage}</p>
           </div>
         )}
 
@@ -204,7 +232,7 @@ export function UploadModal({
         <div className="space-y-1.5">
           <label
             htmlFor="project-name-input"
-            className="block font-mono text-[11px] font-bold tracking-wider text-ink uppercase"
+            className="block font-sans text-xs font-bold tracking-normal text-ink"
           >
             {uploadModal.slugLabel}
           </label>
@@ -215,7 +243,7 @@ export function UploadModal({
             onChange={(e) => setProjectName(e.target.value)}
             disabled={stage === "LOADING"}
             placeholder={uploadModal.slugPlaceholder}
-            className="w-full border-0 border-b border-hairline bg-transparent py-1.5 font-mono text-[14px] text-ink placeholder:text-neutral-400 focus:border-b-2 focus:border-accent focus:outline-none"
+            className="w-full py-1.5 font-sans text-[14px] text-ink placeholder:text-muted-foreground focus:border-accent"
           />
         </div>
 
@@ -226,7 +254,19 @@ export function UploadModal({
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`flex cursor-pointer flex-col items-center justify-center rounded-[2px] border border-dashed p-8 text-center transition-colors ${
+            role="button"
+            tabIndex={0}
+            aria-label="Choose a Python project ZIP archive"
+            onKeyDown={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                (event.key === "Enter" || event.key === " ")
+              ) {
+                event.preventDefault()
+                fileInputRef.current?.click()
+              }
+            }}
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed p-8 text-center transition-colors ${
               isDragOver
                 ? "border-accent bg-surface-container-low"
                 : "border-hairline bg-surface-container-low/40 hover:border-accent hover:bg-surface-container-low"
@@ -235,19 +275,20 @@ export function UploadModal({
             <input
               ref={fileInputRef}
               type="file"
+              aria-label="Choose a Python project ZIP archive"
               accept=".zip"
               onChange={handleNativeChange}
               className="hidden"
             />
             <Upload className="mb-3 size-7 text-ink" strokeWidth={1.5} />
-            <p className="mb-1 font-serif text-base font-medium text-ink">
+            <p className="mb-1 font-sans text-base font-medium text-ink">
               {uploadModal.dropzone.idlePrimary}{" "}
-              <span className="border border-hairline bg-surface-container px-1 py-0.5 font-mono text-[13px]">
+              <span className="border border-hairline bg-surface-container px-1 py-0.5 font-sans text-sm">
                 {uploadModal.dropzone.idleBadge}
               </span>{" "}
               {uploadModal.dropzone.idleSecondary}
             </p>
-            <p className="font-mono text-[11px] text-neutral-500">
+            <p className="font-sans text-xs text-muted-foreground">
               {uploadModal.dropzone.constraint}
             </p>
           </div>
@@ -255,17 +296,17 @@ export function UploadModal({
 
         {/* Modal Stage 2: File Selected */}
         {stage === "SELECTED" && selectedFile && (
-          <div className="flex items-center justify-between border border-hairline bg-surface-white p-4">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-white p-4">
             <div className="flex items-center gap-3">
               <FileArchive
                 className="size-6 shrink-0 text-ink"
                 strokeWidth={1.5}
               />
-              <div className="flex flex-col">
-                <span className="font-mono text-[12px] font-bold text-ink">
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-sans text-sm font-medium text-ink">
                   {selectedFile.name}
                 </span>
-                <span className="font-mono text-[10px] text-neutral-500">
+                <span className="font-sans text-xs text-muted-foreground">
                   {selectedFile.sizeFormatted} ·{" "}
                   {uploadModal.fileSelected.metaSuffix}
                 </span>
@@ -278,75 +319,42 @@ export function UploadModal({
                 setSelectedFile(null)
                 setStage("IDLE")
               }}
-              className="cursor-pointer border border-hairline px-2 py-1 font-mono text-[11px] text-ink transition-colors hover:border-red-600 hover:bg-red-50 hover:text-red-700"
+              className="cursor-pointer border border-hairline px-2 py-1 font-sans text-xs text-ink transition-colors hover:border-destructive/25 hover:bg-danger-soft hover:text-destructive"
             >
               {uploadModal.fileSelected.removeBtn}
             </button>
           </div>
         )}
 
-        {/* Modal Stage 3: Loading Chamber */}
         {stage === "LOADING" && (
-          <div className="flex flex-col gap-3 border border-hairline bg-[#0E0E10] p-5 text-paper">
-            <div className="flex items-center justify-between font-mono text-[11px]">
-              <span className="flex items-center gap-2 text-gold">
-                <span className="size-2 bg-gold" />
-                {uploadModal.loading.status}
-              </span>
-              <span className="font-mono text-neutral-400">
-                {loadingProgress}%
-              </span>
-            </div>
-
-            {/* Terminal Stream Log */}
-            <div className="font-mono text-[12px] leading-5 tracking-tight text-neutral-300">
-              {uploadModal.loading.logs
-                .slice(0, logIndex + 1)
-                .map((line, idx) => (
-                  <p
-                    key={line}
-                    className={
-                      idx === logIndex ? "text-gold" : "text-neutral-400"
-                    }
-                  >
-                    {line}
-                  </p>
-                ))}
-            </div>
-
-            {/* Progress Bar & ASCII indicator */}
-            <div className="mt-1 space-y-1">
-              <div className="h-1.5 w-full overflow-hidden bg-neutral-800">
-                <div
-                  className="h-full bg-accent transition-all duration-300 ease-out"
-                  style={{ width: `${loadingProgress}%` }}
-                />
-              </div>
-              <div className="flex justify-between pt-0.5 font-mono text-[10px] text-neutral-400">
-                <span>{asciiBar}</span>
-                <span>{uploadModal.loading.verified}</span>
-              </div>
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-3 rounded-lg border border-hairline bg-surface-container-low p-5"
+          >
+            <LoaderCircle className="size-5 shrink-0 animate-spin text-accent" />
+            <div>
+              <p className="text-sm font-medium">Analyzing your project…</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Please keep this window open while the analysis completes.
+              </p>
             </div>
           </div>
         )}
 
-        {/* Privacy Strip: Highlight that only analysis is stored, code is discarded */}
-        <div className="flex items-center justify-between border border-hairline bg-surface-container-low/60 p-3 font-mono text-[11px]">
-          <div className="flex items-center gap-2 truncate">
-            <span className="text-gold">◆</span>
-            <span className="truncate text-ink">
-              Privacy First: Only AST analysis & metrics are stored. Raw code is never retained.
-            </span>
-          </div>
-        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Your project is read for analysis. Source code is never executed.
+        </p>
 
         {/* Footer Actions */}
         <div className="flex items-center justify-end gap-3 pt-2">
           <Button
             variant="outline"
-            onClick={handleResetAndClose}
+            onClick={() => {
+              if (stage !== "LOADING") handleResetAndClose()
+            }}
             disabled={stage === "LOADING"}
-            className="cursor-pointer border-hairline px-4 py-2.5 font-sans text-[11px] font-bold tracking-wider text-ink uppercase hover:border-ink hover:bg-row-hover"
+            className="cursor-pointer border-hairline px-4 py-2.5 font-sans text-xs font-bold tracking-normal text-ink hover:border-ink hover:bg-row-hover"
           >
             {uploadModal.cancelBtn}
           </Button>
@@ -354,25 +362,19 @@ export function UploadModal({
           <Button
             onClick={handleStartAnalysis}
             disabled={stage === "LOADING"}
-            className="group cursor-pointer gap-2 rounded-[2px] bg-ink px-5 py-2.5 font-sans text-[11px] font-bold tracking-[0.12em] text-paper uppercase hover:bg-[#2A2A30]"
+            className="gap-2"
           >
             {stage === "LOADING" ? (
-              <span>
-                {uploadModal.submitLoadingPrefix} {asciiBar} {loadingProgress}%
-              </span>
+              <span>Analyzing…</span>
             ) : stage === "SELECTED" ? (
               <>
                 <span>{uploadModal.submitReady}</span>
-                <span className="transition-transform duration-150 group-hover:translate-x-1">
-                  →
-                </span>
+                <span className="transition-transform duration-150">→</span>
               </>
             ) : (
               <>
-                <span>Choose .zip Archive</span>
-                <span className="transition-transform duration-150 group-hover:translate-x-1">
-                  →
-                </span>
+                <span>Choose ZIP file</span>
+                <span className="transition-transform duration-150">→</span>
               </>
             )}
           </Button>

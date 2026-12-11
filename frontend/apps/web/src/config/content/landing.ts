@@ -1,280 +1,147 @@
-export interface HeroGraphNode {
-  id: string
-  name: string
-  fan: string
-  loc: string
-  x: number
-  y: number
-  radius: number
-  isHighlighted?: boolean
-}
-
-export interface FeatureRowItem {
-  name: string
-  desc: string
-  example: string
-  isAccent?: boolean
-}
-
 export const landingContent = {
   nav: {
-    brand: "CodeMap",
     links: [
-      { label: "Features", href: "#features" },
+      { label: "Features", href: "#features-list" },
       { label: "How it works", href: "#architecture" },
-      { label: "Privacy", href: "#privacy-bar" },
-      { label: "Docs", href: "#docs" },
+      { label: "Local and cloud", href: "#modes" },
     ],
     signIn: { label: "Sign in", href: "#signin" },
-    analyzeCta: { label: "ANALYZE A PROJECT", href: "#analyze" },
+    analyzeCta: { label: "Analyze a project", href: "#dashboard" },
   },
-
   hero: {
-    engineTag: "AST ENGINE · PYTHON 3.11+",
-    titleLight: "Understand any",
+    engineTag: "A clearer view of your Python project",
+    titleLight: "Understand your",
     titleBold: "codebase.",
     description:
-      "CodeMap parses Python Abstract Syntax Trees directly on your local machine. Zero code leaves your memory. Interactive dependency maps, dead path detection, and automated onboarding dossiers generated in milliseconds.",
-    primaryCta: "ANALYZE A PROJECT",
+      "See how your files, functions, and dependencies connect. Explore a Python project with clear visual maps and practical analysis, all in one workspace.",
+    primaryCta: "Analyze a project",
     secondaryCta: "See how it works →",
     metrics: [
-      { label: "TELEMETRY", value: "0.00 Bytes" },
-      { label: "EXECUTION", value: "Pure AST" },
-      { label: "LATENCY", value: "< 140ms" },
+      { label: "Language", value: "Built for Python" },
+      { label: "Analysis", value: "Code is never executed" },
+      { label: "Local", value: "Offline mode available" },
     ],
     graph: {
-      headerTag: "LIVE AST PARSE · DIRECTED GRAPH",
-      modulesMeta: "6 MODULES / 8 EDGES",
+      headerTag: "Your project, connected",
+      modulesMeta: "Explore modules and their dependencies",
       nodes: [
-        {
-          id: "router",
-          name: "api/v1/router.py",
-          fan: "0 in / 2 out",
-          loc: "340 lines",
-          x: 230,
-          y: 60,
-          radius: 22,
-        },
-        {
-          id: "user",
-          name: "models/user.py",
-          fan: "3 in / 2 out",
-          loc: "512 lines",
-          x: 130,
-          y: 150,
-          radius: 20,
-          isHighlighted: true,
-        },
-        {
-          id: "auth",
-          name: "auth.py",
-          fan: "2 in / 3 out",
-          loc: "289 lines",
-          x: 330,
-          y: 150,
-          radius: 20,
-          isHighlighted: true,
-        },
-        {
-          id: "db",
-          name: "database.py",
-          fan: "2 in / 0 out",
-          loc: "140 lines",
-          x: 130,
-          y: 280,
-          radius: 18,
-        },
-        {
-          id: "crypto",
-          name: "utils/crypto.py",
-          fan: "2 in / 0 out",
-          loc: "96 lines",
-          x: 330,
-          y: 280,
-          radius: 18,
-        },
-        {
-          id: "worker",
-          name: "worker.py",
-          fan: "0 in / 2 out",
-          loc: "420 lines",
-          x: 230,
-          y: 330,
-          radius: 18,
-        },
-      ] as HeroGraphNode[],
-      edges: [
-        { from: "router", to: "user" },
-        { from: "router", to: "auth" },
-        { from: "user", to: "db" },
-        { from: "auth", to: "crypto" },
-        { from: "worker", to: "db" },
-        { from: "worker", to: "crypto" },
+        { id: "router", name: "api/router.py" },
+        { id: "auth", name: "services/auth.py" },
+        { id: "user", name: "models/user.py" },
+        { id: "db", name: "database.py" },
       ],
-      cycleLabel: "CYCLE DETECTED",
-      note: "Mutual import between `models/user` & `auth`",
-      fix: "Fix: Introduce token_dto.py",
     },
   },
-
-  privacyStrip: {
-    command: "codemap analyze ./my-project",
-    bullets: [
-      "parsed locally via ast",
-      "0 bytes uploaded",
-      "no outbound connections",
-    ],
-  },
-
   architecture: {
-    index: "01 / ARCHITECTURAL PIPELINE",
-    titleLight: "Start reading ",
-    titleBold: "any codebase.",
+    index: "How it works",
+    titleLight: "From source code ",
+    titleBold: "to a clearer picture.",
     stages: [
       {
-        stage: "STAGE 01",
-        title: "PARSE",
-        desc: "AST only. Your code is never executed, sandboxed or evaluated. Pure syntax tree traversal operates over standard library definitions and modern type annotations without bytecode compilation.",
-        meta: "Offline syntax parsing",
+        stage: "01",
+        title: "Add your project",
+        desc: "Choose a Python project archive to start an analysis. CodeMap reads its structure without running your code.",
+        meta: "Python source analysis",
       },
       {
-        stage: "STAGE 02",
-        title: "MAP",
-        desc: "Bidirectional directed graph of modules, class hierarchies, and execution call chains. Resolves aliased imports, circular paths, and dynamic method dispatches into a single planar matrix.",
-        meta: "Topological Cycle Resolution: O(V + E)",
+        stage: "02",
+        title: "Explore the connections",
+        desc: "Follow imports, function calls, and relationships between files in a visual graph.",
+        meta: "Dependency and call graphs",
       },
       {
-        stage: "STAGE 03",
-        title: "UNDERSTAND",
-        desc: "Automated architecture dossiers, architectural debt rankings, and instant newcomer onboarding briefs. Surfaces cognitive burden scores across every module before opening your pull request.",
-        meta: "Markdown Exporter: Ready for git commit",
+        stage: "03",
+        title: "Find what matters",
+        desc: "Review findings, inspect symbols, and export your analysis for a closer look.",
+        meta: "Findings and JSON export",
       },
     ],
   },
-
-  featureShowcase: {
-    badge: "INSPECTION CHAMBER · ZERO ARTIFACT LEAK",
-    title: "The inspection chamber.",
-    targetFile: "repo/services/billing/checkout.py",
-    workspaceTitle: "analysis_workspace // billing_service_v2",
-    parserStatus: "PARSER ACTIVE",
-    clusterLabel: "CLUSTER: `services.billing.*`",
-    cycleAlert: "1 CIRCULAR CYCLE DETECTED",
-    suggestedCut:
-      "SUGGESTED CUT: Remove direct call from invoice_gen.py to checkout.py",
-    cutLink: "View refactoring AST patch →",
-    nodeDetails: {
-      qualifiedPath: "repo/services/billing/checkout.py",
-      couplingStatus: "High Coupling",
-      blastRadiusCount: 14,
-      directDependents: "9 modules",
-      upstreamImports: "5 packages",
-      cyclomaticComplexity: "Score: 18 (High)",
-      cyclomaticPercentage: "72%",
-      recommendation: "Threshold recommendation: ≤ 10 for domain routers.",
-      actionButton: "Generate Decoupling Plan",
-    },
-  },
-
   featureRows: {
-    index: "02 / SURGICAL AUDIT ENGINE",
-    title: "System capabilities.",
-    description:
-      "Deterministic, offline evaluation running against standard AST node visitors. No cloud LLMs hallucinating function signatures.",
+    index: "What you can explore",
+    title: "Get to know your project.",
+    description: "Useful views of your code, with the details close at hand.",
     items: [
       {
-        name: "Dependency map",
-        desc: "Complete visual topological sort of every imported module with live circular cycle resolution.",
-        example: "import_graph.resolve_order()",
+        name: "Dependencies",
+        desc: "See which modules import and depend on each other.",
+        example: "api → services → models",
+        isAccent: false,
       },
       {
-        name: "Call graph",
-        desc: "Cross-file call tracing from HTTP route decorators down through internal service layers to ORM queries.",
-        example: 'trace(fn="handle_charge")',
+        name: "Function calls",
+        desc: "Follow connections between functions and methods.",
+        example: "handle_request → validate",
+        isAccent: false,
       },
       {
-        name: "Dead code detection",
-        desc: "Pinpoints unreferenced functions, dangling class declarations, and orphaned configuration dictionaries.",
-        example: "24 unused symbols (840 LOC)",
+        name: "Analysis findings",
+        desc: "Review potential issues and filter them by severity.",
+        example: "High · Medium · Low",
+        isAccent: false,
       },
       {
         name: "Circular dependencies",
-        desc: "Immediate cycle breaker recommendations calculated via minimum edge cut graph algorithms.",
-        example: "cycle: A -> B -> C -> A [CUT B->C]",
+        desc: "Identify import and call cycles in your project.",
+        example: "module_a → module_b → module_a",
         isAccent: true,
       },
       {
-        name: "Complexity hotspots",
-        desc: "Cognitive complexity heat mapping for targeted refactoring rather than naive LOC metrics.",
-        example: "rank_by_cognitive_load(top=10)",
+        name: "Files and symbols",
+        desc: "Search modules, classes, functions, and their metrics.",
+        example: "Files · Classes · Functions",
+        isAccent: false,
       },
       {
-        name: "Onboarding report",
-        desc: "Synthesizes system boundaries, entrypoints, and mental models for newly joined staff engineers.",
-        example: "output: ONBOARDING.md (14 pages)",
+        name: "Exportable results",
+        desc: "Download your analysis to review or use elsewhere.",
+        example: "analysis.json",
+        isAccent: false,
       },
-    ] as FeatureRowItem[],
+    ],
   },
-
   executionModes: {
-    index: "03 / DEPLOYMENT MATRICES",
-    titleLight: "Zero trust by design. ",
-    titleBold: "Two execution modes.",
+    index: "Local and cloud",
+    titleLight: "Work the way ",
+    titleBold: "that suits you.",
     localMode: {
-      badge: "STRICT AIR-GAP",
-      runtime: "RUNTIME 01",
-      title: "LOCAL ENGINE",
-      desc: "Single launcher script. Operates without an account, requires no outbound internet connection, uses strictly local SQLite caching in ~/.codemap/.",
+      badge: "No account needed",
+      runtime: "Local mode",
+      title: "Keep it on your machine",
+      desc: "Run the app locally and analyze projects without an internet connection.",
       points: [
-        "No user authentication or credentials required",
-        "No outbound network connections initialized",
-        "Instant CLI launch: python scripts/run_local.py",
+        "No sign-in required",
+        "Local SQLite storage",
+        "Works offline after setup",
       ],
-      meta: "COST: Free & Open Source",
-      cta: "Run local engine →",
+      meta: "Your own machine",
+      cta: "See how it works →",
     },
     cloudMode: {
-      badge: "CLOUD WORKSPACE",
-      runtime: "RUNTIME 02",
-      title: "CLOUD WORKSPACE",
-      desc: "For teams tracking architectural changes. Login, upload project archives, and review visual dependency history with your team.",
+      badge: "Sign in to get started",
+      runtime: "Cloud mode",
+      title: "Save your project analyses",
+      desc: "Sign in, upload a Python project archive, and return to your saved results.",
       points: [
-        "Simple project archive upload & visualization",
-        "Historical codebase analysis snapshots",
-        "Shareable architecture overviews",
+        "Project archive uploads",
+        "Saved projects and analysis results",
+        "Access through your account",
       ],
-      meta: "ACCOUNT: Simple sign in",
-      cta: "Sign in to cloud →",
+      meta: "Internet connection required",
+      cta: "Sign in →",
     },
     aiDisclosure: {
-      title: "Optional AI semantic summaries: OFF by default.",
-      desc: "No code or AST representation is ever used for model training or forwarded to third-party endpoints.",
+      title: "AI is optional and off by default.",
+      desc: "The standard analysis works without AI.",
     },
   },
-
   finalCta: {
-    badge: "READY IN SECONDS · AIR-GAPPED VERIFIED",
-    titleLight: "Read the code. ",
-    titleBold: "Keep it private.",
-    description:
-      "Analyze your largest Python codebase right now. Zero account creation, zero telemetry packets sent, instant architectural clarity.",
-    primaryCta: "ANALYZE A PROJECT",
-    secondaryCta: "VIEW DOCUMENTATION",
-    command: "python scripts/run_local.py",
+    badge: "Ready when you are",
+    titleLight: "Make sense of ",
+    titleBold: "your next project.",
+    description: "Start with a Python project and explore what is inside.",
+    primaryCta: "Analyze a project",
+    secondaryCta: "How it works",
   },
-
-  footer: {
-    brand: "CodeMap",
-    credit: "Team CoCreate · MES IMCC",
-    copyright:
-      "© 2025 CodeMap Architectural Intelligence. Zero telemetry. Strictly local analysis.",
-    links: [
-      { label: "Privacy Architecture", href: "#privacy-bar" },
-      { label: "Documentation", href: "#docs" },
-      { label: "AST Engine", href: "#architecture" },
-      { label: "Security Audit", href: "#features" },
-      { label: "License", href: "#license" },
-    ],
-    version: "v2.4.1-local-release",
-  },
+  footer: { credit: "Team CoCreate · MES IMCC" },
 } as const

@@ -1,11 +1,13 @@
 # CodeMap: Status
 
-Last updated: 28 Oct 2026
+Last updated: 11 Dec 2026
 Current week: **Week 1 (setup)**
 
 Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Done
+
+- [x] UI normalization: system fonts, neutral and blue design tokens, consistent controls and panels, theme-aware analysis views, simplified landing/authentication pages, and removal of decorative animations and developer tweaks.
 
 - [x] Scope proposal written and submitted (5 Oct 2026)
 - [x] Tech stack decided (Python, FastAPI, React + TS, SQLite / PostgreSQL)
@@ -59,6 +61,8 @@ Update this file in every PR that finishes something. Keep it short and honest.
 - Confirm with the faculty guide that the optional AI toggle is fine alongside the rule-based engine.
 
 ## Changelog
+
+- 11 Dec 2026: normalized all app pages with system typography, semantic colors, consistent light/dark surfaces, and simpler upload feedback.
 
 - 11 Oct 2026: planning docs created.
 - 14 Oct 2026: frontend scaffold, Stitch samples and `frontend/DESIGN.md` added.

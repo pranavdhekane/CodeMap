@@ -48,33 +48,34 @@ export function FilterBar({
   }, [])
 
   return (
-    <section className="my-2 flex flex-col items-stretch justify-between gap-4 border-y border-hairline py-3.5 md:flex-row md:items-center">
-      {/* Underline Search Input */}
+    <section className="my-2 flex flex-col items-stretch justify-between gap-4 py-2 md:flex-row md:items-center">
+      {/* Project search */}
       <div className="relative flex max-w-lg flex-grow items-center gap-3">
         <Search
-          className="size-[18px] text-neutral-400 transition-colors"
+          className="absolute left-3 z-10 size-4 text-muted-foreground"
           strokeWidth={1.5}
         />
         <input
-          type="text"
+          type="search"
+          aria-label="Search projects"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={filters.searchPlaceholder}
-          className="w-full border-0 border-b border-hairline bg-transparent py-1 font-mono text-[13px] text-ink placeholder:text-neutral-400 focus:border-b-2 focus:border-accent focus:outline-none"
+          className="w-full py-2 pl-10 font-sans text-sm text-ink placeholder:text-muted-foreground focus:border-accent"
         />
       </div>
 
       {/* Scope and Sort Controls */}
-      <div className="relative flex items-center gap-3 self-end md:self-auto">
+      <div className="relative flex flex-wrap items-center gap-3 md:self-auto">
         {/* Scope Pills */}
-        <div className="flex items-center rounded-[1px] border border-hairline bg-surface-container-low p-0.5">
+        <div className="flex items-center rounded-md border border-hairline bg-surface-container-low p-0.5">
           <button
             type="button"
             onClick={() => onScopeChange("ALL")}
-            className={`cursor-pointer px-3 py-1 font-mono text-[10px] font-semibold tracking-wider uppercase transition-colors duration-150 ${
+            className={`cursor-pointer px-3 py-1 font-sans text-sm font-medium tracking-normal transition-colors duration-150 ${
               activeScope === "ALL"
-                ? "bg-ink text-paper"
-                : "text-neutral-600 hover:text-ink"
+                ? "bg-accent-soft text-accent"
+                : "text-muted-foreground hover:text-ink"
             }`}
           >
             {filters.scopeAll} ({countAll})
@@ -82,10 +83,10 @@ export function FilterBar({
           <button
             type="button"
             onClick={() => onScopeChange("MINE")}
-            className={`cursor-pointer px-3 py-1 font-mono text-[10px] font-semibold tracking-wider uppercase transition-colors duration-150 ${
+            className={`cursor-pointer px-3 py-1 font-sans text-sm font-medium tracking-normal transition-colors duration-150 ${
               activeScope === "MINE"
-                ? "bg-ink text-paper"
-                : "text-neutral-600 hover:text-ink"
+                ? "bg-accent-soft text-accent"
+                : "text-muted-foreground hover:text-ink"
             }`}
           >
             {filters.scopeMine} ({countMine})
@@ -97,7 +98,7 @@ export function FilterBar({
           <button
             type="button"
             onClick={() => setIsDropdownOpen((prev) => !prev)}
-            className="flex cursor-pointer items-center gap-2 rounded-[1px] border border-hairline bg-paper px-3 py-1.5 font-mono text-[11px] tracking-wider text-ink uppercase transition-colors hover:bg-row-hover"
+            className="flex cursor-pointer items-center gap-2 rounded-md border border-hairline bg-paper px-3 py-1.5 font-sans text-sm tracking-normal text-ink transition-colors hover:bg-row-hover"
           >
             <span>{currentSortOption.display}</span>
             <ChevronDown
@@ -109,7 +110,7 @@ export function FilterBar({
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute right-0 z-30 mt-1 w-44 rounded-[1px] border border-hairline bg-paper py-1 font-mono text-[11px] shadow-sm">
+            <div className="absolute right-0 z-30 mt-1 w-44 rounded-md border border-hairline bg-paper py-1 font-sans text-sm shadow-sm">
               {filters.sortOptions.map((opt) => {
                 const isSelected = opt.id === activeSort
                 return (

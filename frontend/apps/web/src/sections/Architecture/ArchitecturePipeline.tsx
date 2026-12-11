@@ -1,60 +1,43 @@
-import { Code2, Network, FileText } from "lucide-react"
+import { FolderUp, Network, ListChecks } from "lucide-react"
 import { landingContent } from "@/config/content/landing"
 import { SectionHeader } from "@/components/SectionHeader"
 
-const stageIcons = [
-  <Code2 key="parse" className="size-4 text-ink" strokeWidth={1.5} />,
-  <Network key="map" className="size-4 text-ink" strokeWidth={1.5} />,
-  <FileText key="understand" className="size-4 text-ink" strokeWidth={1.5} />,
-]
-
+const icons = [FolderUp, Network, ListChecks]
 export function ArchitecturePipeline() {
   const { architecture } = landingContent
-
   return (
     <section
-      className="mx-auto max-w-[1440px] border-b border-hairline px-4 py-16 sm:px-6 md:px-12 md:py-20"
       id="architecture"
+      className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-16"
     >
       <SectionHeader
         indexLabel={architecture.index}
         lightTitle={architecture.titleLight}
         boldTitle={architecture.titleBold}
       />
-
-      {/* 3-Column Planar Grid */}
-      <div className="grid grid-cols-1 border-t border-l border-hairline md:grid-cols-3">
-        {architecture.stages.map((stage, idx) => (
-          <div
-            key={stage.stage}
-            className="flex flex-col justify-between border-r border-b border-hairline bg-paper p-6 transition-colors duration-150 hover:bg-[#EFECE4] md:p-8"
-          >
-            <div>
-              {/* Header: Stage tag + 1.5px icon */}
-              <div className="mb-8 flex items-center justify-between">
-                <span className="font-mono text-[11px] tracking-wider text-neutral-500 uppercase">
+      <div className="grid gap-4 md:grid-cols-3">
+        {architecture.stages.map((stage, index) => {
+          const Icon = icons[index]
+          return (
+            <article
+              key={stage.stage}
+              className="rounded-xl border border-hairline bg-surface-white p-6"
+            >
+              <div className="mb-5 flex items-center justify-between">
+                <span className="flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                  {Icon && <Icon className="size-5" strokeWidth={1.75} />}
+                </span>
+                <span className="text-sm text-muted-foreground">
                   {stage.stage}
                 </span>
-                <div className="flex size-8 items-center justify-center border border-hairline bg-surface-white">
-                  {stageIcons[idx]}
-                </div>
               </div>
-
-              {/* Title & Serif Body */}
-              <h3 className="mb-3 font-sans text-[12px] font-bold tracking-wider text-ink uppercase">
-                {stage.title}
-              </h3>
-              <p className="text-left font-serif text-[15px] leading-relaxed text-neutral-600 md:text-[16px]">
+              <h3 className="text-base font-semibold">{stage.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {stage.desc}
               </p>
-            </div>
-
-            {/* Bottom Meta */}
-            <div className="mt-8 border-t border-hairline pt-4 font-mono text-[11px] text-neutral-500">
-              {stage.meta}
-            </div>
-          </div>
-        ))}
+            </article>
+          )
+        })}
       </div>
     </section>
   )
