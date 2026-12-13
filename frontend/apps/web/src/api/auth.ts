@@ -1,3 +1,5 @@
+import { apiBaseUrl } from "./config"
+
 export interface AuthUser {
   id: string
   email?: string
@@ -20,7 +22,6 @@ interface SignUpResponse {
   user: AuthUser
 }
 
-const apiBaseUrl = import.meta.env.VITE_API_URL ?? "/api"
 const sessionKey = "codemap.auth.session"
 
 function selectedStorage(remember: boolean): Storage {

@@ -1,3 +1,4 @@
+import { apiBaseUrl } from "./config"
 import { getStoredToken } from "./auth"
 import { isLocalMode } from "@/config/mode"
 import type { DummyProject } from "@/config/content/dashboard"
@@ -22,8 +23,6 @@ export interface ProjectItem {
   repo_url?: string | null
   latest_run?: ProjectRun | null
 }
-
-const apiBaseUrl = import.meta.env.VITE_API_URL ?? "/api"
 
 function authHeaders(): Record<string, string> {
   const headers: Record<string, string> = {}
