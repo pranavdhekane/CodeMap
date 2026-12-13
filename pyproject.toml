@@ -1,0 +1,23 @@
+[project]
+name = "codemap"
+version = "0.1.0"
+description = "CodeMap FastAPI backend deployment configuration for Vercel"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.120.0",
+    "supabase>=2.9.0",
+    "uvicorn[standard]==0.38.0",
+    "email-validator==2.3.0",
+    "python-dotenv==1.2.4",
+    "certifi>=2025.1.31",
+    "python-multipart>=0.0.9",
+]
+
+[tool.uv]
+package = false
+
+[tool.setuptools]
+py-modules = []
+
+[tool.vercel]
+entrypoint = "backend.app.main:app"
