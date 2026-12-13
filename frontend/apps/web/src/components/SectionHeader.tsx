@@ -11,27 +11,15 @@ export function SectionHeader({
   lightTitle,
   boldTitle,
   className = "",
-  isInverted = false,
 }: SectionHeaderProps) {
   return (
-    <div className={`mb-10 text-left ${className}`}>
-      <div
-        className={`mb-3 font-mono text-[11px] font-medium tracking-wider uppercase ${
-          isInverted ? "text-dark-muted" : "text-neutral-500"
-        }`}
-      >
-        {indexLabel}
-      </div>
-      <h2 className="text-left font-sans text-3xl leading-[1.1] tracking-tight md:text-5xl">
-        <span
-          className={`font-light ${isInverted ? "text-ivory" : "text-ink"}`}
-          style={{ fontWeight: "var(--headline-weight-contrast, 300)" }}
-        >
-          {lightTitle}
-        </span>
-        <span className={`font-bold ${isInverted ? "text-ivory" : "text-ink"}`}>
-          {boldTitle}
-        </span>
+    <div className={`mb-8 text-left ${className}`}>
+      <p className="mb-2 text-sm font-medium text-accent">
+        {indexLabel.replace(/^\d+ \/ /, "")}
+      </p>
+      <h2 className="text-2xl leading-tight font-semibold tracking-tight text-ink md:text-3xl">
+        {lightTitle}
+        {boldTitle}
       </h2>
     </div>
   )

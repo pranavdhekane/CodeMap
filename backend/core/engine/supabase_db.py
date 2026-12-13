@@ -28,6 +28,14 @@ def get_user_id() -> str | None:
     return _current_user_id.get()
 
 
+def _require_user_id() -> str:
+    """Cloud records must always belong to an authenticated account."""
+    user_id = _uuid(get_user_id())
+    if user_id is None:
+        raise ValueError("A valid authenticated user ID is required for cloud storage")
+    return user_id
+
+
 def _client() -> Client:
     global _client_cache
     if _client_cache is None:
@@ -94,19 +102,20 @@ def _get_project_latest_run(project_id: int) -> dict | None:
 
 
 def create_project(name: str, description: str | None, repo_url: str | None) -> int:
+    user_id = _require_user_id()
     c = _client()
     res = c.table("project").insert({
         "name": name,
         "description": description,
         "repo_url": repo_url,
-        "user_id": _uuid(get_user_id()),
+        "user_id": user_id,
     }).execute()
     return res.data[0]["project_id"]
 
 
 def get_project(project_id: int) -> dict | None:
     c = _client()
-    res = c.table("project").select("*").eq("project_id", project_id).execute()
+    res = c.table("project").select("*").eq("project_id", project_id).eq("user_id", _require_user_id()).execute()
     if not res.data:
         return None
     project = dict(res.data[0])
@@ -116,11 +125,7 @@ def get_project(project_id: int) -> dict | None:
 
 def list_projects() -> list[dict]:
     c = _client()
-    user_id = get_user_id()
-    query = c.table("project").select("*").order("project_id", desc=True)
-    uid = _uuid(user_id)
-    if uid:
-        query = query.eq("user_id", uid)
+    query = c.table("project").select("*").eq("user_id", _require_user_id()).order("project_id", desc=True)
     res = query.execute()
     results = []
     for row in res.data:
@@ -131,6 +136,8 @@ def list_projects() -> list[dict]:
 
 
 def delete_project(project_id: int) -> bool:
+    if get_project(project_id) is None:
+        return False
     c = _client()
 
     runs = c.table("analysis_run").select("run_id").eq("project_id", project_id).execute()
@@ -159,20 +166,23 @@ def delete_project(project_id: int) -> bool:
         c.table("finding").delete().eq("run_id", run_id).execute()
         c.table("analysis_run").delete().eq("run_id", run_id).execute()
 
-    res = c.table("project").delete().eq("project_id", project_id).execute()
+    res = c.table("project").delete().eq("project_id", project_id).eq("user_id", _require_user_id()).execute()
     return len(res.data) > 0
 
 
 # ---------- runs ----------
 
 def create_run(project_id: int, commit_hash: str | None) -> int:
+    user_id = _require_user_id()
+    if get_project(project_id) is None:
+        raise ValueError("Project not found")
     c = _client()
     res = c.table("analysis_run").insert({
         "project_id": project_id,
         "commit_hash": commit_hash,
         "scanned_at": _now(),
         "status": "queued",
-        "user_id": _uuid(get_user_id()),
+        "user_id": user_id,
     }).execute()
     return res.data[0]["run_id"]
 
@@ -275,6 +285,10 @@ def get_run(run_id: int) -> dict | None:
     if not run_res.data:
         return None
     result = dict(run_res.data[0])
+    # Authorize through the parent project, including older runs whose user_id
+    # was never populated.
+    if get_project(result["project_id"]) is None:
+        return None
 
     files_res = c.table("file").select("file_id, path, language, content_hash").eq("run_id", run_id).order("file_id").execute()
     result["files"] = [dict(r) for r in files_res.data]

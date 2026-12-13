@@ -163,11 +163,11 @@ Commit small and often. One idea per commit. No "wip" or "changes" messages.
 
 ## 6. Running the app (Local & Cloud)
 
-- **Offline local mode** (no Supabase required): copy `.env.example` to `.env` at the repo root and set `RUN_LOCAL=true`.
-- **Cloud mode** (Supabase Auth via FastAPI, no Supabase SDK required):
+- **Offline local mode** (no Supabase required): create `.env` at the repo root and set `RUN_LOCAL=true`.
+- **Cloud mode** (Supabase Auth and shared project history via FastAPI):
   1. Keep `RUN_LOCAL=false` in `.env` (or omit it).
-  2. In Supabase, open **Project Settings -> API** and copy the project URL and publishable key.
-  3. Copy `backend/.env.example` to `backend/.env` and fill in those two values.
+  2. In Supabase, open **Project Settings -> API** and copy the project URL, publishable key, and service role key.
+  3. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_KEY` in `backend/.env`. Keep the service role key on the backend only. Every backend serving the same accounts must use the same Supabase project. Cloud mode requires shared storage; it does not fall back to a machine's SQLite database when the service key is missing.
   4. In Supabase **Authentication -> Providers -> Email**, keep email/password enabled. For quick local testing, either disable email confirmation or confirm the new account from the email Supabase sends.
 
 ### Start the backend (Terminal 1, from the repository root)
@@ -197,6 +197,8 @@ npm run dev --workspace web
 ```
 
 Open `http://localhost:5173`. In cloud mode, create an account and sign in (the frontend stores the session in `localStorage` when remember is checked, or `sessionStorage` otherwise, and the API validates protected requests against Supabase's `/auth/v1/user` endpoint). In local mode, it signs in locally without Supabase.
+
+Cloud projects and analyses belong to the authenticated user's ID. Existing rows with a null `user_id` have no recorded owner and are excluded from account history; only assign them to an account when their original ownership is known.
 
 ---
 

@@ -42,6 +42,7 @@ export const PAGE_ROUTES: Record<PageId, PageRouteConfig> = {
       "#hero",
       "#architecture",
       "#features",
+      "#features-list",
       "#modes",
       "#docs",
       "#analyze",
@@ -124,7 +125,10 @@ export function isPageAllowedInMode(pageId: PageId, isLocal: boolean): boolean {
 export function resolvePageFromHash(rawHash: string, isLocal: boolean): PageId {
   const normalized = (rawHash || "").trim().toLowerCase()
 
-  if (normalized.startsWith("#analysis") || normalized.startsWith("#/analysis")) {
+  if (
+    normalized.startsWith("#analysis") ||
+    normalized.startsWith("#/analysis")
+  ) {
     return isPageAllowedInMode("analysis", isLocal) ? "analysis" : "landing"
   }
 

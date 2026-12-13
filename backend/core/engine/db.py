@@ -15,13 +15,15 @@ def get_user_id() -> str | None:
 
 
 def _use_supabase() -> bool:
-    """Use Supabase when SUPABASE_SERVICE_KEY is present and RUN_LOCAL is not set."""
+    """Cloud history must use shared storage, never silently fall back to SQLite."""
     local_flag = os.getenv("RUN_LOCAL", "").strip().lower()
     if local_flag in ("true", "1", "yes", "on"):
         return False
     if os.getenv("CODEMAP_MODE", "").strip().lower() == "local":
         return False
-    return bool(os.getenv("SUPABASE_SERVICE_KEY", "").strip())
+    if not os.getenv("SUPABASE_SERVICE_KEY", "").strip():
+        raise RuntimeError("Cloud mode requires SUPABASE_SERVICE_KEY; set RUN_LOCAL=true for offline storage")
+    return True
 
 
 def _backend():
