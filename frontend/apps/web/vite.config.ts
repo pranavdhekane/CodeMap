@@ -4,16 +4,16 @@ import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv } from "vite"
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const rootDir = resolve(import.meta.dirname, "../../..")
-  // Load environment variables from the repo root and apps/web
-  const rootEnv = loadEnv(mode, rootDir, ["RUN_LOCAL", "VITE_", "CODEMAP_"])
-  const localEnv = loadEnv(mode, import.meta.dirname, [
-    "RUN_LOCAL",
-    "VITE_",
-    "CODEMAP_",
-  ])
-  const env = { ...rootEnv, ...localEnv }
+  const frontendDir = resolve(import.meta.dirname, "../..")
+  const envPrefixes = ["RUN_LOCAL", "VITE_", "CODEMAP_", "BACKEND_URL"]
+
+  // Load environment variables from repo root, frontend/, and apps/web (most specific wins)
+  const rootEnv = loadEnv(mode, rootDir, envPrefixes)
+  const frontendEnv = loadEnv(mode, frontendDir, envPrefixes)
+  const localEnv = loadEnv(mode, import.meta.dirname, envPrefixes)
+  const env = { ...rootEnv, ...frontendEnv, ...localEnv }
 
   const isLocal =
     env.RUN_LOCAL === "true" ||
@@ -22,7 +22,23 @@ export default defineConfig(({ mode }) => {
     env.CODEMAP_MODE === "local" ||
     env.VITE_CODEMAP_MODE === "local"
 
+  const backendUrl = (env.VITE_BACKEND_URL || env.BACKEND_URL)
+    ?.trim()
+    .replace(/\/+$/, "")
+  const apiUrl = env.VITE_API_URL?.trim()
+
+  if (
+    command === "serve" &&
+    !backendUrl &&
+    !(apiUrl && /^https?:\/\//.test(apiUrl))
+  ) {
+    console.warn(
+      "[vite] VITE_BACKEND_URL is not set in frontend/.env; /api dev proxy is disabled."
+    )
+  }
+
   return {
+    envDir: frontendDir,
     plugins: [react(), tailwindcss()],
     define: {
       __RUN_LOCAL__: JSON.stringify(isLocal),
@@ -30,15 +46,25 @@ export default defineConfig(({ mode }) => {
       "import.meta.env.VITE_CODEMAP_MODE": JSON.stringify(
         isLocal ? "local" : "cloud"
       ),
+      ...(backendUrl
+        ? { "import.meta.env.VITE_BACKEND_URL": JSON.stringify(backendUrl) }
+        : {}),
+      ...(apiUrl
+        ? { "import.meta.env.VITE_API_URL": JSON.stringify(apiUrl) }
+        : {}),
     },
-    server: {
-      proxy: {
-        "/api": {
-          target: "http://127.0.0.1:8000",
-          changeOrigin: true,
-        },
-      },
-    },
+    ...(backendUrl
+      ? {
+          server: {
+            proxy: {
+              "/api": {
+                target: backendUrl,
+                changeOrigin: true,
+              },
+            },
+          },
+        }
+      : {}),
     resolve: {
       alias: {
         "@": resolve(import.meta.dirname, "./src"),
