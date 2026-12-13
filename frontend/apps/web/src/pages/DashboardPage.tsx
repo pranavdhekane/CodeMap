@@ -190,7 +190,7 @@ export function DashboardPage({
             onProjectClick={(proj) => onNavigateAnalysis?.(proj.id)}
             onProjectDelete={handleDeleteProject}
           />
-        ) : (
+        ) : errorMessage ? null : (
           <EmptyState
             onNewProject={() => setIsModalOpen(true)}
             onSeedDemo={handleSeedDemo}
