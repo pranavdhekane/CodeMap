@@ -69,10 +69,10 @@ export const dashboardContent = {
     git: {
       label: "Repository URL or owner/repo",
       placeholder: "pallets/flask or https://github.com/pallets/flask",
-      hint: "Supports public HTTPS Git URLs (GitHub, GitLab, Bitbucket, Codeberg), branch links, or GitHub owner/repo shorthand.",
-      submit: "Clone & analyze",
+      hint: "Supports public repositories on GitHub, GitLab, Bitbucket, and Codeberg, branch links, or GitHub owner/repo shorthand.",
+      submit: "Import & analyze",
       privacyNote:
-        "The public repository is shallow-cloned temporarily for analysis, then removed. Source code is never executed.",
+        "The public repository archive is downloaded temporarily for analysis, then removed. Source code is never executed.",
     },
     local: {
       pathLabel: "Folder path on this machine",

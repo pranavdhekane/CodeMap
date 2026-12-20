@@ -431,7 +431,7 @@ export function DocsPage({
                 <p className="mt-4 text-sm leading-[1.7] text-muted-foreground">
                   {isLocal
                     ? "Your project stays on your computer. CodeMap reads syntax only—it never imports or runs your code. Results are saved beside the app so you can remove them anytime."
-                    : "CodeMap reads syntax only—it never imports or runs your code. Uploaded archives and cloned repositories are removed immediately after analysis finishes."}
+                    : "CodeMap reads syntax only—it never imports or runs your code. Uploaded archives and downloaded repositories are removed immediately after analysis finishes."}
                 </p>
                 <p className="mt-3 text-xs text-muted-foreground">
                   AI explanations are optional and off by default.

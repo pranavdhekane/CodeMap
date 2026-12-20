@@ -1,11 +1,15 @@
-"""Tests for public git repository and local folder ingestion endpoints."""
+"""Tests for public repository archive and local folder ingestion endpoints."""
 
+import io
 import os
-import subprocess
+import stat
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError, URLError
+from urllib.request import Request
 
 _tmp = tempfile.TemporaryDirectory()
 os.environ["CODEMAP_DB"] = os.path.join(_tmp.name, "ingestion_test.db")
@@ -15,42 +19,130 @@ from fastapi.testclient import TestClient  # noqa: E402
 from backend.app import analysis, ingestion  # noqa: E402
 from backend.app.main import app  # noqa: E402
 from backend.core.engine import db  # noqa: E402
+from backend.core.engine.validation import ValidationError  # noqa: E402
+
+
+def _make_zip_bytes(entries: dict[str, bytes | str], comment: bytes = b"") -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for name, content in entries.items():
+            data = content.encode("utf-8") if isinstance(content, str) else content
+            zf.writestr(name, data)
+        zf.comment = comment
+    return buf.getvalue()
+
+
+class _FakeResponse:
+    def __init__(self, payload: bytes, headers: dict[str, str] | None = None):
+        self._buf = io.BytesIO(payload)
+        self.headers = headers or {}
+
+    def read(self, size: int = -1) -> bytes:
+        return self._buf.read(size)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+
+class _FakeOpener:
+    def __init__(self, result):
+        self._result = result
+
+    def open(self, _request, timeout=None):
+        if isinstance(self._result, Exception):
+            raise self._result
+        return self._result
 
 
 class GitSourceParsingTests(unittest.TestCase):
     def test_github_shorthand(self):
         parsed = ingestion.parse_git_source("pallets/flask")
-        self.assertEqual(parsed.clone_url, "https://github.com/pallets/flask.git")
+        self.assertEqual(
+            parsed.archive_url,
+            "https://github.com/pallets/flask/archive/HEAD.zip",
+        )
         self.assertEqual(parsed.repo_url, "https://github.com/pallets/flask")
         self.assertEqual(parsed.hostname, "github.com")
         self.assertEqual(parsed.default_name, "flask")
         self.assertIsNone(parsed.branch)
 
-    def test_https_urls_and_subgroups(self):
+    def test_supported_hosts_and_subgroups(self):
         gh = ingestion.parse_git_source("https://github.com/psf/requests.git/")
-        self.assertEqual(gh.clone_url, "https://github.com/psf/requests.git")
+        self.assertEqual(
+            gh.archive_url,
+            "https://github.com/psf/requests/archive/HEAD.zip",
+        )
         self.assertEqual(gh.repo_url, "https://github.com/psf/requests")
         self.assertEqual(gh.default_name, "requests")
 
         gl = ingestion.parse_git_source("https://gitlab.com/group/sub/my-proj")
-        self.assertEqual(gl.clone_url, "https://gitlab.com/group/sub/my-proj")
+        self.assertEqual(
+            gl.archive_url,
+            "https://gitlab.com/group/sub/my-proj/-/archive/HEAD/my-proj-HEAD.zip",
+        )
         self.assertEqual(gl.repo_url, "https://gitlab.com/group/sub/my-proj")
         self.assertEqual(gl.default_name, "my-proj")
 
+        gl_branch = ingestion.parse_git_source(
+            "https://gitlab.com/group/sub/my-proj/-/tree/release/v2"
+        )
+        self.assertEqual(
+            gl_branch.archive_url,
+            "https://gitlab.com/group/sub/my-proj/-/archive/release/v2/my-proj-release-v2.zip",
+        )
+        self.assertEqual(gl_branch.branch, "release/v2")
+
+        bb = ingestion.parse_git_source("https://bitbucket.org/team/pkg/src/main")
+        self.assertEqual(
+            bb.archive_url,
+            "https://bitbucket.org/team/pkg/get/main.zip",
+        )
+        self.assertEqual(bb.repo_url, "https://bitbucket.org/team/pkg")
+        self.assertEqual(bb.branch, "main")
+
+        cb = ingestion.parse_git_source("https://codeberg.org/forgejo/forgejo")
+        self.assertEqual(
+            cb.archive_url,
+            "https://codeberg.org/forgejo/forgejo/archive/HEAD.zip",
+        )
+        self.assertEqual(cb.repo_url, "https://codeberg.org/forgejo/forgejo")
+
+        cb_branch = ingestion.parse_git_source(
+            "https://codeberg.org/org/repo/src/branch/dev/v1"
+        )
+        self.assertEqual(
+            cb_branch.archive_url,
+            "https://codeberg.org/org/repo/archive/dev/v1.zip",
+        )
+        self.assertEqual(cb_branch.branch, "dev/v1")
+
         no_scheme = ingestion.parse_git_source("github.com/encode/httpx")
-        self.assertEqual(no_scheme.clone_url, "https://github.com/encode/httpx")
+        self.assertEqual(
+            no_scheme.archive_url,
+            "https://github.com/encode/httpx/archive/HEAD.zip",
+        )
         self.assertEqual(no_scheme.default_name, "httpx")
 
     def test_github_tree_branch_url(self):
         parsed = ingestion.parse_git_source("https://github.com/pallets/flask/tree/main")
-        self.assertEqual(parsed.clone_url, "https://github.com/pallets/flask.git")
+        self.assertEqual(
+            parsed.archive_url,
+            "https://github.com/pallets/flask/archive/refs/heads/main.zip",
+        )
         self.assertEqual(parsed.branch, "main")
         self.assertEqual(parsed.default_name, "flask")
 
         nested = ingestion.parse_git_source("https://github.com/org/repo/tree/release/v2")
         self.assertEqual(nested.branch, "release/v2")
+        self.assertEqual(
+            nested.archive_url,
+            "https://github.com/org/repo/archive/refs/heads/release/v2.zip",
+        )
 
-    def test_rejects_unsafe_or_invalid_inputs(self):
+    def test_rejects_unsafe_or_unsupported_inputs(self):
         bad_inputs = [
             "",
             "   ",
@@ -63,6 +155,8 @@ class GitSourceParsingTests(unittest.TestCase):
             "https://github.com/user/repo?token=secret",
             "https://github.com/only-owner",
             "https://github.com/a/../b",
+            "https://github.com/owner/repo/issues",
+            "https://example.com/user/repo",
             "just-one-word",
             "a/b/c",
             "https://github.com/user/repo/tree/-bad",
@@ -93,6 +187,170 @@ class GitSourceParsingTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 ingestion.ensure_public_host("rebind.example.com")
+
+
+class ArchiveDownloadAndExtractionTests(unittest.TestCase):
+    def test_redirect_handler_blocks_downgrade_private_host_and_excess_hops(self):
+        req = Request("https://github.com/pallets/flask/archive/HEAD.zip")
+        handler = ingestion._SafeHTTPSRedirectHandler(max_redirects=2)
+
+        with self.assertRaises(ValueError):
+            handler.redirect_request(
+                req, None, 302, "Found", {}, "http://codeload.github.com/repo.zip"
+            )
+
+        with mock.patch.object(
+            ingestion, "ensure_public_host", side_effect=ValueError("private host")
+        ):
+            with self.assertRaises(ValueError):
+                handler.redirect_request(
+                    req, None, 302, "Found", {}, "https://127.0.0.1/repo.zip"
+                )
+
+        # Exhaust remaining redirect budget and confirm exceeding max_redirects fails.
+        with mock.patch.object(ingestion, "ensure_public_host", return_value=None):
+            with self.assertRaises(ValueError):
+                handler.redirect_request(
+                    req, None, 302, "Found", {}, "https://codeload.github.com/repo.zip"
+                )
+
+    def test_extracts_only_python_files_strips_root_skips_symlinks_and_reads_sha(self):
+        sha = "49943b5a94413a530761350f04e896f76e8d620e"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("venv/app.py", "def main():\n    return 1\n")
+            zf.writestr("venv/types.pyi", "def main() -> int: ...\n")
+            zf.writestr("venv/README.md", "# ignore me\n")
+            zf.writestr("venv/.venv/ignored.py", "x = 1\n")
+            zf.writestr("venv/__pycache__/ignored.py", "x = 2\n")
+            zf.writestr("venv/node_modules/ignored.py", "x = 3\n")
+            symlink = zipfile.ZipInfo("venv/link.py")
+            symlink.external_attr = (stat.S_IFLNK | 0o777) << 16
+            zf.writestr(symlink, "../outside.py")
+            zf.comment = sha.encode("ascii")
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            zip_path = os.path.join(tmp_dir, "repo.zip")
+            extract_dir = os.path.join(tmp_dir, "out")
+            Path(zip_path).write_bytes(buf.getvalue())
+
+            got_sha = ingestion._extract_python_archive(zip_path, extract_dir)
+            self.assertEqual(got_sha, sha)
+            extracted = sorted(
+                str(p.relative_to(extract_dir)).replace("\\", "/")
+                for p in Path(extract_dir).rglob("*")
+                if p.is_file()
+            )
+            self.assertEqual(extracted, ["app.py", "types.pyi"])
+
+    def test_rejects_unsafe_zip_paths(self):
+        # Backslash entries are normalized by Python's ZipFile reader on Windows,
+        # so verify _safe_zip_parts directly for cross-platform safety as well.
+        with self.assertRaises(ValueError):
+            ingestion._safe_zip_parts("a\\b.py")
+
+        for bad_name in ("../evil.py", "/etc/evil.py", "C:evil.py", "a/../../b.py", "a\\..\\b.py"):
+            with self.subTest(bad_name=bad_name):
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w") as zf:
+                    info = zipfile.ZipInfo("placeholder.py")
+                    info.filename = bad_name
+                    zf.writestr(info, b"x = 1\n")
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    zip_path = os.path.join(tmp_dir, "bad.zip")
+                    Path(zip_path).write_bytes(buf.getvalue())
+                    with self.assertRaises(ValueError):
+                        ingestion._extract_python_archive(zip_path, os.path.join(tmp_dir, "out"))
+
+    def test_enforces_download_and_extracted_size_limits(self):
+        source = ingestion.parse_git_source("acme/sample-py")
+        payload = _make_zip_bytes({"repo-main/app.py": "x = 1\n"})
+
+        with (
+            mock.patch.object(ingestion, "ensure_public_host", return_value=None),
+            mock.patch.object(ingestion, "MAX_ARCHIVE_BYTES", len(payload) - 1),
+            mock.patch.object(
+                ingestion,
+                "build_opener",
+                return_value=_FakeOpener(_FakeResponse(payload)),
+            ),
+            tempfile.TemporaryDirectory() as tmp_dir,
+        ):
+            with self.assertRaises(ValidationError):
+                ingestion.download_public_repo_archive(source, os.path.join(tmp_dir, "out"))
+
+        with (
+            mock.patch.object(ingestion, "ensure_public_host", return_value=None),
+            mock.patch.object(ingestion, "MAX_ARCHIVE_BYTES", 1024),
+            mock.patch.object(
+                ingestion,
+                "build_opener",
+                return_value=_FakeOpener(
+                    _FakeResponse(b"", headers={"Content-Length": "999999"})
+                ),
+            ),
+            tempfile.TemporaryDirectory() as tmp_dir,
+        ):
+            with self.assertRaises(ValidationError):
+                ingestion.download_public_repo_archive(source, os.path.join(tmp_dir, "out"))
+
+        with (
+            mock.patch.object(ingestion, "MAX_REPO_BYTES", 5),
+            tempfile.TemporaryDirectory() as tmp_dir,
+        ):
+            zip_path = os.path.join(tmp_dir, "big.zip")
+            Path(zip_path).write_bytes(_make_zip_bytes({"repo/app.py": "x = 1234567890\n"}))
+            with self.assertRaises(ValidationError):
+                ingestion._extract_python_archive(zip_path, os.path.join(tmp_dir, "out"))
+
+    def test_download_maps_http_and_timeout_errors(self):
+        source = ingestion.parse_git_source("https://github.com/acme/missing/tree/nope")
+        not_found = HTTPError(source.archive_url, 404, "Not Found", {}, io.BytesIO(b""))
+        rate_limited = HTTPError(source.archive_url, 429, "Too Many Requests", {}, io.BytesIO(b""))
+        timed_out = URLError(TimeoutError("timed out"))
+
+        with (
+            mock.patch.object(ingestion, "ensure_public_host", return_value=None),
+            tempfile.TemporaryDirectory() as tmp_dir,
+        ):
+            with mock.patch.object(
+                ingestion, "build_opener", return_value=_FakeOpener(not_found)
+            ):
+                with self.assertRaisesRegex(ValueError, "Branch 'nope'"):
+                    ingestion.download_public_repo_archive(source, os.path.join(tmp_dir, "out"))
+
+            with mock.patch.object(
+                ingestion, "build_opener", return_value=_FakeOpener(rate_limited)
+            ):
+                with self.assertRaisesRegex(ValueError, "rate limit"):
+                    ingestion.download_public_repo_archive(source, os.path.join(tmp_dir, "out"))
+
+            with mock.patch.object(
+                ingestion, "build_opener", return_value=_FakeOpener(timed_out)
+            ):
+                with self.assertRaises(TimeoutError):
+                    ingestion.download_public_repo_archive(source, os.path.join(tmp_dir, "out"))
+
+    def test_download_and_extract_end_to_end_without_git(self):
+        sha = "a" * 40
+        source = ingestion.parse_git_source("acme/sample-py")
+        payload = _make_zip_bytes(
+            {"sample-py-main/app.py": "def run():\n    return 1\n"},
+            comment=sha.encode("ascii"),
+        )
+        with (
+            mock.patch.object(ingestion, "ensure_public_host", return_value=None),
+            mock.patch.object(
+                ingestion,
+                "build_opener",
+                return_value=_FakeOpener(_FakeResponse(payload)),
+            ),
+            tempfile.TemporaryDirectory() as tmp_dir,
+        ):
+            extract_dir = os.path.join(tmp_dir, "repo")
+            got_sha = ingestion.download_public_repo_archive(source, extract_dir)
+            self.assertEqual(got_sha, sha)
+            self.assertTrue(Path(extract_dir, "app.py").is_file())
 
 
 class IngestionApiTests(unittest.TestCase):
@@ -126,6 +384,7 @@ class IngestionApiTests(unittest.TestCase):
         data = resp.json()
         self.assertEqual(data["name"], "local-demo")
         self.assertIsNone(data["repo_url"])
+        self.assertIsNone(data["latest_run"]["commit_hash"])
         self.assertEqual(data["latest_run"]["status"], "done")
         self.assertEqual(data["latest_run"]["files_count"], 2)
 
@@ -161,10 +420,10 @@ class IngestionApiTests(unittest.TestCase):
                 )
                 self.assertEqual(no_py.status_code, 422)
 
-    def test_git_ingestion_clones_and_cleans_up_temp_dir(self):
+    def test_git_ingestion_downloads_archive_and_cleans_up_temp_dir(self):
         created_dirs: list[str] = []
 
-        def fake_clone(source, dest_dir):
+        def fake_download(source, dest_dir):
             created_dirs.append(dest_dir)
             os.makedirs(dest_dir, exist_ok=True)
             Path(dest_dir, "app.py").write_text("def greet():\n    return 1\n", encoding="utf-8")
@@ -174,7 +433,7 @@ class IngestionApiTests(unittest.TestCase):
         with (
             mock.patch.object(analysis, "is_local_mode", return_value=True),
             mock.patch.object(analysis, "ensure_public_host", return_value=None),
-            mock.patch.object(analysis, "clone_public_repo", side_effect=fake_clone),
+            mock.patch.object(analysis, "download_public_repo_archive", side_effect=fake_download),
         ):
             resp = self.client.post(
                 "/api/projects/git",
@@ -191,7 +450,7 @@ class IngestionApiTests(unittest.TestCase):
         self.assertEqual(len(created_dirs), 1)
         self.assertFalse(os.path.exists(created_dirs[0]))
 
-    def test_git_ingestion_rejects_bad_url_and_private_host(self):
+    def test_git_ingestion_rejects_bad_url_unsupported_host_and_bad_algo(self):
         with mock.patch.object(analysis, "is_local_mode", return_value=True):
             bad_url = self.client.post(
                 "/api/projects/git",
@@ -205,44 +464,17 @@ class IngestionApiTests(unittest.TestCase):
             )
             self.assertEqual(private_host.status_code, 400)
 
+            unsupported_host = self.client.post(
+                "/api/projects/git",
+                json={"repo": "https://example.com/user/repo"},
+            )
+            self.assertEqual(unsupported_host.status_code, 400)
+
             bad_algo = self.client.post(
                 "/api/projects/git",
                 json={"repo": "acme/sample-py", "algorithm": "does-not-exist"},
             )
             self.assertEqual(bad_algo.status_code, 404)
-
-    def test_clone_command_works_with_windows_git_devnull(self):
-        with tempfile.TemporaryDirectory() as src_dir, tempfile.TemporaryDirectory() as dst_parent:
-            Path(src_dir, "hello.py").write_text("x = 1\n", encoding="utf-8")
-            subprocess.run(["git", "init", src_dir], check=True, capture_output=True)
-            subprocess.run(
-                ["git", "-C", src_dir, "config", "user.email", "test@example.com"],
-                check=True,
-                capture_output=True,
-            )
-            subprocess.run(
-                ["git", "-C", src_dir, "config", "user.name", "Test"],
-                check=True,
-                capture_output=True,
-            )
-            subprocess.run(["git", "-C", src_dir, "add", "hello.py"], check=True, capture_output=True)
-            subprocess.run(
-                ["git", "-C", src_dir, "commit", "-m", "init"],
-                check=True,
-                capture_output=True,
-            )
-            sha = ingestion.read_git_commit_hash(src_dir)
-            self.assertIsNotNone(sha)
-            self.assertEqual(len(sha), 40)
-
-            # Verify remove_tree_force cleanly deletes read-only .git objects
-            copy_dir = os.path.join(dst_parent, "ro_tree")
-            os.makedirs(copy_dir)
-            ro_file = os.path.join(copy_dir, "pack.idx")
-            Path(ro_file).write_text("data", encoding="utf-8")
-            os.chmod(ro_file, 0o444)
-            ingestion.remove_tree_force(copy_dir)
-            self.assertFalse(os.path.exists(copy_dir))
 
 
 if __name__ == "__main__":
