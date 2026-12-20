@@ -1,22 +1,25 @@
 import { ProjectRow } from "./ProjectRow"
-import { dashboardContent, type DummyProject } from "@/config/content/dashboard"
+import { dashboardContent, type UiProject } from "@/config/content/dashboard"
 
 interface ProjectListProps {
-  projects: DummyProject[]
-  onProjectClick?: (project: DummyProject) => void
-  onProjectDelete?: (project: DummyProject) => void
+  projects: UiProject[]
+  refreshingId?: number | null
+  onProjectClick?: (project: UiProject) => void
+  onProjectRefresh?: (project: UiProject) => void
+  onProjectDelete?: (project: UiProject) => void
 }
 
 export function ProjectList({
   projects,
+  refreshingId = null,
   onProjectClick,
+  onProjectRefresh,
   onProjectDelete,
 }: ProjectListProps) {
-  const { tableHeader, statusTicker } = dashboardContent
+  const { tableHeader } = dashboardContent
 
   const totalModules = projects.reduce((acc, p) => acc + p.modules, 0)
-  const totalSizeBytes = projects.reduce((acc, p) => acc + p.sizeBytes, 0)
-  const totalSizeMb = (totalSizeBytes / 1000000).toFixed(2)
+  const totalCycles = projects.reduce((acc, p) => acc + p.cycles, 0)
 
   return (
     <div className="mt-2 w-full">
@@ -24,7 +27,7 @@ export function ProjectList({
         <div className="col-span-4">{tableHeader.repository}</div>
         <div className="col-span-2">{tableHeader.timestamp}</div>
         <div className="col-span-4">{tableHeader.metrics}</div>
-        <div className="col-span-1 text-right">{tableHeader.size}</div>
+        <div className="col-span-1 text-right">{tableHeader.symbols}</div>
         <div className="col-span-1 text-right">{tableHeader.action}</div>
       </div>
 
@@ -33,29 +36,22 @@ export function ProjectList({
           <ProjectRow
             key={project.id}
             project={project}
+            isRefreshing={refreshingId === project.id}
             onClick={onProjectClick}
+            onRefresh={onProjectRefresh}
             onDelete={onProjectDelete}
           />
         ))}
       </div>
 
-      <div className="flex flex-col items-start justify-between gap-2 border-t border-hairline px-2 py-4 font-mono text-[11px] text-muted-foreground sm:flex-row sm:items-center">
-        <div className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
-          <span className="tracking-[0.08em] uppercase">{statusTicker.liveEngine}</span>
-        </div>
-        <div className="flex items-center gap-4 tabular-nums">
-          <span>
-            {statusTicker.totalParsed}{" "}
-            <strong className="font-medium text-ink">{totalModules}</strong>{" "}
-            {statusTicker.modulesSuffix}
-          </span>
-          <span className="text-hairline-strong">/</span>
-          <span>
-            {statusTicker.cacheLabel}{" "}
-            <strong className="font-medium text-ink">{totalSizeMb}</strong> MB
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-2 py-4 font-mono text-xs text-muted-foreground tabular-nums">
+        <span>
+          {projects.length} project{projects.length === 1 ? "" : "s"}
+        </span>
+        <span>
+          {totalModules} modules · {totalCycles} cycle
+          {totalCycles === 1 ? "" : "s"}
+        </span>
       </div>
     </div>
   )

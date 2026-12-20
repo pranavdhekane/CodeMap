@@ -7,7 +7,8 @@ finding, finding_symbol.
 import os
 import sqlite3
 import sys
-from datetime import datetime, timezone
+
+from ._db_common import build_project_runs_meta, normalize_repo_url, utc_now_iso
 
 if getattr(sys, "frozen", False):
     DEFAULT_DB = os.path.join(os.path.dirname(sys.executable), "codemap.db")
@@ -26,8 +27,8 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+_now = utc_now_iso
+_normalize_repo_url = normalize_repo_url
 
 
 def init_db() -> None:
@@ -39,14 +40,19 @@ def init_db() -> None:
             project_id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             description TEXT,
-            repo_url TEXT
+            repo_url TEXT,
+            default_branch TEXT
         );
         CREATE TABLE IF NOT EXISTS analysis_run (
             run_id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL REFERENCES project(project_id),
             commit_hash TEXT,
             scanned_at TEXT NOT NULL,
-            status TEXT NOT NULL
+            status TEXT NOT NULL,
+            branch TEXT,
+            trigger_source TEXT NOT NULL DEFAULT 'manual',
+            git_ref TEXT,
+            event_name TEXT
         );
         CREATE TABLE IF NOT EXISTS file (
             file_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -101,20 +107,25 @@ def init_db() -> None:
         );
         """
     )
+    _ensure_column(conn, "project", "default_branch", "TEXT")
+    _ensure_column(conn, "analysis_run", "branch", "TEXT")
+    _ensure_column(conn, "analysis_run", "trigger_source", "TEXT NOT NULL DEFAULT 'manual'")
+    _ensure_column(conn, "analysis_run", "git_ref", "TEXT")
+    _ensure_column(conn, "analysis_run", "event_name", "TEXT")
     conn.commit()
     conn.close()
 
 
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 # ---------- projects ----------
 
-def _get_project_latest_run(conn: sqlite3.Connection, project_id: int) -> dict | None:
-    row = conn.execute(
-        "SELECT run_id, status, scanned_at, commit_hash FROM analysis_run"
-        " WHERE project_id = ? ORDER BY run_id DESC LIMIT 1",
-        (project_id,),
-    ).fetchone()
-    if not row:
-        return None
+
+def _summarize_run(conn: sqlite3.Connection, row: dict | sqlite3.Row) -> dict:
     run_dict = dict(row)
     run_id = run_dict["run_id"]
 
@@ -159,11 +170,31 @@ def _get_project_latest_run(conn: sqlite3.Connection, project_id: int) -> dict |
     return run_dict
 
 
-def create_project(name: str, description: str | None, repo_url: str | None) -> int:
+def _attach_project_runs_meta(conn: sqlite3.Connection, project: dict) -> dict:
+    project_id = project["project_id"]
+    rows = conn.execute(
+        "SELECT run_id, project_id, status, scanned_at, commit_hash,"
+        " branch, trigger_source, git_ref, event_name"
+        " FROM analysis_run WHERE project_id = ? ORDER BY run_id DESC",
+        (project_id,),
+    ).fetchall()
+    return build_project_runs_meta(
+        project,
+        [dict(r) for r in rows],
+        lambda row: _summarize_run(conn, row),
+    )
+
+
+def create_project(
+    name: str,
+    description: str | None,
+    repo_url: str | None,
+    default_branch: str | None = None,
+) -> int:
     conn = _connect()
     cur = conn.execute(
-        "INSERT INTO project (name, description, repo_url) VALUES (?, ?, ?)",
-        (name, description, repo_url),
+        "INSERT INTO project (name, description, repo_url, default_branch) VALUES (?, ?, ?, ?)",
+        (name, description, repo_url, default_branch),
     )
     conn.commit()
     project_id = cur.lastrowid
@@ -177,20 +208,45 @@ def get_project(project_id: int) -> dict | None:
     if not row:
         conn.close()
         return None
-    res = dict(row)
-    res["latest_run"] = _get_project_latest_run(conn, project_id)
+    res = _attach_project_runs_meta(conn, dict(row))
     conn.close()
     return res
+
+
+def find_project_by_repo_url(repo_url: str) -> dict | None:
+    target = _normalize_repo_url(repo_url)
+    conn = _connect()
+    rows = conn.execute(
+        "SELECT * FROM project WHERE repo_url IS NOT NULL ORDER BY project_id DESC"
+    ).fetchall()
+    match = next(
+        (r for r in rows if _normalize_repo_url(r["repo_url"]) == target),
+        None,
+    )
+    if not match:
+        conn.close()
+        return None
+    res = _attach_project_runs_meta(conn, dict(match))
+    conn.close()
+    return res
+
+
+def update_project_default_branch(project_id: int, default_branch: str | None) -> bool:
+    conn = _connect()
+    cur = conn.execute(
+        "UPDATE project SET default_branch = ? WHERE project_id = ?",
+        (default_branch, project_id),
+    )
+    conn.commit()
+    updated = cur.rowcount > 0
+    conn.close()
+    return updated
 
 
 def list_projects() -> list[dict]:
     conn = _connect()
     rows = conn.execute("SELECT * FROM project ORDER BY project_id DESC").fetchall()
-    results = []
-    for r in rows:
-        p = dict(r)
-        p["latest_run"] = _get_project_latest_run(conn, p["project_id"])
-        results.append(p)
+    results = [_attach_project_runs_meta(conn, dict(r)) for r in rows]
     conn.close()
     return results
 
@@ -234,17 +290,38 @@ def delete_project(project_id: int) -> bool:
 
 # ---------- runs ----------
 
-def create_run(project_id: int, commit_hash: str | None) -> int:
+def create_run(
+    project_id: int,
+    commit_hash: str | None,
+    branch: str | None = None,
+    trigger_source: str = "manual",
+    git_ref: str | None = None,
+    event_name: str | None = None,
+) -> int:
     conn = _connect()
     cur = conn.execute(
-        "INSERT INTO analysis_run (project_id, commit_hash, scanned_at, status)"
-        " VALUES (?, ?, ?, 'queued')",
-        (project_id, commit_hash, _now()),
+        "INSERT INTO analysis_run"
+        " (project_id, commit_hash, scanned_at, status, branch, trigger_source, git_ref, event_name)"
+        " VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)",
+        (project_id, commit_hash, _now(), branch, trigger_source, git_ref, event_name),
     )
     conn.commit()
     run_id = cur.lastrowid
     conn.close()
     return run_id
+
+
+def list_runs(project_id: int) -> list[dict]:
+    conn = _connect()
+    rows = conn.execute(
+        "SELECT run_id, project_id, status, scanned_at, commit_hash,"
+        " branch, trigger_source, git_ref, event_name"
+        " FROM analysis_run WHERE project_id = ? ORDER BY run_id DESC",
+        (project_id,),
+    ).fetchall()
+    results = [_summarize_run(conn, r) for r in rows]
+    conn.close()
+    return results
 
 
 def set_status(run_id: int, status: str) -> None:

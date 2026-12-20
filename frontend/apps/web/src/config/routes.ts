@@ -1,4 +1,10 @@
-export type PageId = "landing" | "docs" | "login" | "dashboard" | "analysis"
+export type PageId =
+  | "landing"
+  | "docs"
+  | "login"
+  | "dashboard"
+  | "analysis"
+  | "integrations"
 
 export interface PageRouteConfig {
   id: PageId
@@ -32,24 +38,21 @@ export interface PageRouteConfig {
 export const PAGE_ROUTES: Record<PageId, PageRouteConfig> = {
   landing: {
     id: "landing",
-    title: "CodeMap — Understand Any Codebase",
+    title: "CodeMap — Understand Any Python Codebase",
     hashes: [
       "",
       "#",
       "#/",
       "#/landing",
       "#landing",
-      "#hero",
-      "#architecture",
+      "#overview",
       "#features",
-      "#features-list",
+      "#privacy",
       "#modes",
-      "#analyze",
-      "#privacy-bar",
     ],
     requiresAuth: false,
     availability: "both",
-    defaultHash: "#hero",
+    defaultHash: "#overview",
   },
   docs: {
     id: "docs",
@@ -89,14 +92,22 @@ export const PAGE_ROUTES: Record<PageId, PageRouteConfig> = {
     availability: "both",
     defaultHash: "#analysis",
   },
+  integrations: {
+    id: "integrations",
+    title: "CodeMap — GitHub Actions & API Keys",
+    hashes: [
+      "#integrations",
+      "#/integrations",
+      "#ci",
+      "#/ci",
+      "#settings",
+      "#/settings",
+    ],
+    requiresAuth: true,
+    availability: "cloud-only",
+    defaultHash: "#integrations",
+  },
 }
-
-/**
- * Array of all page IDs that require authentication in Cloud Mode.
- */
-export const AUTHENTICATED_PAGES: PageId[] = Object.values(PAGE_ROUTES)
-  .filter((route) => route.requiresAuth)
-  .map((route) => route.id)
 
 /**
  * Returns true if the page requires authentication.

@@ -1,0 +1,25 @@
+name: CodeMap Analysis
+
+on:
+  push:
+    branches: ["main"]
+  release:
+    types: [published]
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger CodeMap analysis
+        env:
+          CODEMAP_API_KEY: ${{ secrets.CODEMAP_API_KEY }}
+        run: |
+          BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+          curl -sfS -X POST "https://codemap-cloud.vercel.app/api/ci/analyze" \
+            -H "Authorization: Bearer ${CODEMAP_API_KEY}" \
+            -F "project_id=10" \
+            -F "repo=${{ github.repository }}" \
+            -F "branch=${BRANCH}" \
+            -F "commit_hash=${{ github.sha }}" \
+            -F "git_ref=${{ github.ref }}" \
+            -F "event_name=${{ github.event_name }}"

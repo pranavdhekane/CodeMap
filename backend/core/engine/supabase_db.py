@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 
 from supabase import Client, create_client
 
+from ._db_common import build_project_runs_meta, normalize_repo_url, utc_now_iso
+
 _UUID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE
 )
@@ -47,8 +49,8 @@ def _client() -> Client:
     return _client_cache
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+_now = utc_now_iso
+_normalize_repo_url = normalize_repo_url
 
 
 def init_db() -> None:
@@ -58,13 +60,21 @@ def init_db() -> None:
 
 # ---------- projects ----------
 
-def _get_project_latest_run(project_id: int) -> dict | None:
-    c = _client()
 
-    runs = c.table("analysis_run").select("*").eq("project_id", project_id).order("run_id", desc=True).limit(1).execute()
-    if not runs.data:
+def _parse_iso(value: str | None) -> datetime | None:
+    if not value:
         return None
-    run = dict(runs.data[0])
+    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        dt = datetime.fromisoformat(normalized)
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _summarize_run(run_row: dict) -> dict:
+    c = _client()
+    run = dict(run_row)
     run_id = run["run_id"]
 
     files = c.table("file").select("file_id").eq("run_id", run_id).execute()
@@ -101,15 +111,36 @@ def _get_project_latest_run(project_id: int) -> dict | None:
     return run
 
 
-def create_project(name: str, description: str | None, repo_url: str | None) -> int:
+def _attach_project_runs_meta(project: dict) -> dict:
+    c = _client()
+    project_id = project["project_id"]
+    runs_res = (
+        c.table("analysis_run")
+        .select("*")
+        .eq("project_id", project_id)
+        .order("run_id", desc=True)
+        .execute()
+    )
+    return build_project_runs_meta(project, runs_res.data or [], _summarize_run)
+
+
+def create_project(
+    name: str,
+    description: str | None,
+    repo_url: str | None,
+    default_branch: str | None = None,
+) -> int:
     user_id = _require_user_id()
     c = _client()
-    res = c.table("project").insert({
+    payload = {
         "name": name,
         "description": description,
         "repo_url": repo_url,
         "user_id": user_id,
-    }).execute()
+    }
+    if default_branch is not None:
+        payload["default_branch"] = default_branch
+    res = c.table("project").insert(payload).execute()
     return res.data[0]["project_id"]
 
 
@@ -118,21 +149,39 @@ def get_project(project_id: int) -> dict | None:
     res = c.table("project").select("*").eq("project_id", project_id).eq("user_id", _require_user_id()).execute()
     if not res.data:
         return None
-    project = dict(res.data[0])
-    project["latest_run"] = _get_project_latest_run(project_id)
-    return project
+    return _attach_project_runs_meta(dict(res.data[0]))
+
+
+def find_project_by_repo_url(repo_url: str) -> dict | None:
+    target = _normalize_repo_url(repo_url)
+    c = _client()
+    res = c.table("project").select("*").eq("user_id", _require_user_id()).order("project_id", desc=True).execute()
+    match = next(
+        (r for r in res.data if r.get("repo_url") and _normalize_repo_url(r["repo_url"]) == target),
+        None,
+    )
+    if not match:
+        return None
+    return _attach_project_runs_meta(dict(match))
+
+
+def update_project_default_branch(project_id: int, default_branch: str | None) -> bool:
+    c = _client()
+    res = (
+        c.table("project")
+        .update({"default_branch": default_branch})
+        .eq("project_id", project_id)
+        .eq("user_id", _require_user_id())
+        .execute()
+    )
+    return len(res.data) > 0
 
 
 def list_projects() -> list[dict]:
     c = _client()
     query = c.table("project").select("*").eq("user_id", _require_user_id()).order("project_id", desc=True)
     res = query.execute()
-    results = []
-    for row in res.data:
-        p = dict(row)
-        p["latest_run"] = _get_project_latest_run(p["project_id"])
-        results.append(p)
-    return results
+    return [_attach_project_runs_meta(dict(row)) for row in res.data]
 
 
 def delete_project(project_id: int) -> bool:
@@ -172,19 +221,45 @@ def delete_project(project_id: int) -> bool:
 
 # ---------- runs ----------
 
-def create_run(project_id: int, commit_hash: str | None) -> int:
+def create_run(
+    project_id: int,
+    commit_hash: str | None,
+    branch: str | None = None,
+    trigger_source: str = "manual",
+    git_ref: str | None = None,
+    event_name: str | None = None,
+) -> int:
     user_id = _require_user_id()
     if get_project(project_id) is None:
         raise ValueError("Project not found")
     c = _client()
-    res = c.table("analysis_run").insert({
+    payload = {
         "project_id": project_id,
         "commit_hash": commit_hash,
         "scanned_at": _now(),
         "status": "queued",
         "user_id": user_id,
-    }).execute()
+        "branch": branch,
+        "trigger_source": trigger_source,
+        "git_ref": git_ref,
+        "event_name": event_name,
+    }
+    res = c.table("analysis_run").insert(payload).execute()
     return res.data[0]["run_id"]
+
+
+def list_runs(project_id: int) -> list[dict]:
+    if get_project(project_id) is None:
+        return []
+    c = _client()
+    runs_res = (
+        c.table("analysis_run")
+        .select("*")
+        .eq("project_id", project_id)
+        .order("run_id", desc=True)
+        .execute()
+    )
+    return [_summarize_run(row) for row in (runs_res.data or [])]
 
 
 def set_status(run_id: int, status: str) -> None:
@@ -370,3 +445,76 @@ def get_run(run_id: int) -> dict | None:
     result["findings"] = findings
 
     return result
+
+
+# ---------- API keys (cloud only) ----------
+
+def create_api_key(
+    name: str,
+    key_prefix: str,
+    key_hash: str,
+    project_id: int | None = None,
+    expires_at: str | None = None,
+) -> dict:
+    user_id = _require_user_id()
+    if project_id is not None and get_project(project_id) is None:
+        raise ValueError("Project not found")
+    c = _client()
+    res = c.table("api_key").insert({
+        "user_id": user_id,
+        "name": name,
+        "key_prefix": key_prefix,
+        "key_hash": key_hash,
+        "project_id": project_id,
+        "created_at": _now(),
+        "expires_at": expires_at,
+    }).execute()
+    row = dict(res.data[0])
+    row.pop("key_hash", None)
+    return row
+
+
+def list_api_keys() -> list[dict]:
+    c = _client()
+    res = (
+        c.table("api_key")
+        .select("api_key_id, user_id, name, key_prefix, project_id, created_at, last_used_at, expires_at, revoked_at")
+        .eq("user_id", _require_user_id())
+        .order("api_key_id", desc=True)
+        .execute()
+    )
+    return [{k: v for k, v in r.items() if k != "key_hash"} for r in (res.data or [])]
+
+
+def revoke_api_key(api_key_id: int) -> bool:
+    c = _client()
+    res = (
+        c.table("api_key")
+        .update({"revoked_at": _now()})
+        .eq("api_key_id", api_key_id)
+        .eq("user_id", _require_user_id())
+        .execute()
+    )
+    return len(res.data) > 0
+
+
+def lookup_api_key(key_hash: str) -> dict | None:
+    """Resolve an active, unrevoked, unexpired API key hash and touch last_used_at."""
+    c = _client()
+    res = (
+        c.table("api_key")
+        .select("api_key_id, user_id, project_id, expires_at, revoked_at")
+        .eq("key_hash", key_hash)
+        .limit(1)
+        .execute()
+    )
+    if not res.data:
+        return None
+    row = dict(res.data[0])
+    if row.get("revoked_at"):
+        return None
+    expires_at = _parse_iso(row.get("expires_at"))
+    if expires_at is not None and expires_at <= datetime.now(timezone.utc):
+        return None
+    c.table("api_key").update({"last_used_at": _now()}).eq("api_key_id", row["api_key_id"]).execute()
+    return row

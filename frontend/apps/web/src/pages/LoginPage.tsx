@@ -2,17 +2,35 @@ import { useState, type FormEvent } from "react"
 import { Eye, EyeOff } from "lucide-react"
 import { Logo } from "@/components/Logo"
 import { AstrolabeCycle } from "@/components/Illustrations"
+import { ErrorBanner } from "@/components/ErrorBanner"
 import { loginContent } from "@/config/content/login"
+import { landingContent } from "@/config/content/landing"
 import { ThemeToggle } from "@/components/ThemeToggle"
 import { Button } from "@workspace/ui/components/button"
 import { signIn, signUp } from "@/api/auth"
+import type { PendingImport } from "@/App"
 
 interface LoginPageProps {
+  pendingImport?: PendingImport | null
   onNavigateLanding?: () => void
   onNavigateDashboard?: () => void
 }
 
+function pendingImportMessage(pending: PendingImport): string {
+  if (pending.tab === "GIT" && pending.repo) {
+    return `Sign in to analyze ${pending.repo}.`
+  }
+  if (pending.tab === "GIT") {
+    return "Sign in to import a Git repository."
+  }
+  if (pending.tab === "LOCAL") {
+    return "Sign in to upload a Python project folder."
+  }
+  return "Sign in to upload a ZIP archive."
+}
+
 export function LoginPage({
+  pendingImport = null,
   onNavigateLanding,
   onNavigateDashboard,
 }: LoginPageProps) {
@@ -25,17 +43,21 @@ export function LoginPage({
   const [fullName, setFullName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [rememberDaemon, setRememberDaemon] = useState(true)
+  const [rememberMe, setRememberMe] = useState(true)
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setErrorMessage(null)
     setNoticeMessage(null)
+    if (isRegister && password.length < 6) {
+      setErrorMessage("Password must be at least 6 characters.")
+      return
+    }
     setIsLoading(true)
 
     try {
       if (isRegister) {
-        const result = await signUp(fullName, email, password, rememberDaemon)
+        const result = await signUp(fullName, email, password, rememberMe)
         if (result.needsEmailConfirmation) {
           setNoticeMessage(
             "Account created. Check your email to confirm it, then sign in."
@@ -44,7 +66,7 @@ export function LoginPage({
           return
         }
       } else {
-        await signIn(email, password, rememberDaemon)
+        await signIn(email, password, rememberMe)
       }
 
       onNavigateDashboard?.()
@@ -61,7 +83,7 @@ export function LoginPage({
 
   return (
     <div className="grid min-h-screen grid-cols-1 bg-paper text-ink lg:grid-cols-12">
-      {/* Left: Crisp Form */}
+      {/* Left: Form */}
       <div className="flex flex-col lg:col-span-6">
         <header className="flex h-16 items-center justify-between border-b border-hairline px-5 md:px-10">
           <button
@@ -74,7 +96,7 @@ export function LoginPage({
           </button>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={onNavigateLanding}>
-              Back
+              {loginContent.backToLanding}
             </Button>
             <ThemeToggle />
           </div>
@@ -104,13 +126,14 @@ export function LoginPage({
               {activeContent.subtext}
             </p>
 
-            {errorMessage && (
-              <p
-                role="alert"
-                className="mt-5 border border-destructive bg-danger-soft p-3 font-mono text-xs text-destructive"
-              >
-                {errorMessage}
+            {pendingImport && !noticeMessage && (
+              <p className="mt-4 border border-hairline bg-surface-container-low px-3 py-2 font-mono text-xs text-ink">
+                {pendingImportMessage(pendingImport)}
               </p>
+            )}
+
+            {errorMessage && (
+              <ErrorBanner message={errorMessage} className="mt-5" />
             )}
             {noticeMessage && (
               <p
@@ -179,6 +202,7 @@ export function LoginPage({
                       isRegister ? "new-password" : "current-password"
                     }
                     required
+                    minLength={isRegister ? 6 : undefined}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder={loginContent.fields.password.placeholder}
@@ -199,22 +223,30 @@ export function LoginPage({
                     )}
                   </button>
                 </div>
+                {isRegister && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    At least 6 characters.
+                  </p>
+                )}
               </div>
 
-              <label className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={rememberDaemon}
-                  onChange={(event) => setRememberDaemon(event.target.checked)}
-                  className="size-3.5"
-                  disabled={isLoading}
-                />
-                {loginContent.fields.rememberDaemon}
-              </label>
+              {!isRegister && (
+                <label className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(event) => setRememberMe(event.target.checked)}
+                    className="size-3.5"
+                    disabled={isLoading}
+                  />
+                  {loginContent.fields.rememberMe}
+                </label>
+              )}
 
               <Button
                 type="submit"
                 size="lg"
+                variant="secondary"
                 className="w-full"
                 disabled={isLoading}
               >
@@ -241,29 +273,20 @@ export function LoginPage({
           </section>
         </main>
 
-        <footer className="px-5 pb-6 font-mono text-[11px] text-muted-foreground md:px-10">
-          Team CoCreate · MES IMCC
+        <footer className="px-5 pb-6 text-xs text-muted-foreground md:px-10">
+          {landingContent.footer.credit}
         </footer>
       </div>
 
-      {/* Right: Matte Charcoal Line-Art Panel */}
+      {/* Right: Inverted Artwork Panel */}
       <aside className="hidden flex-col justify-between bg-canvas-bg p-10 text-canvas-ink lg:col-span-6 lg:flex">
-        <div className="flex items-center justify-between">
-          <Logo inverted />
-          <span className="font-mono text-[11px] tracking-[0.12em] text-canvas-muted uppercase">
-            STATIC AST
-          </span>
-        </div>
+        <Logo inverted />
 
         <AstrolabeCycle className="mx-auto my-auto h-auto w-full max-w-md" />
 
-        <div className="flex items-center justify-between border-t border-canvas-hairline pt-5 font-mono text-[11px] text-canvas-muted">
-          <span className="inline-flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-canvas-accent" />
-            code is never executed
-          </span>
-          <span>PYTHON</span>
-        </div>
+        <p className="border-t border-canvas-hairline pt-5 text-xs text-canvas-muted">
+          Saved run history, branch refresh, and automated GitHub Actions runs.
+        </p>
       </aside>
     </div>
   )

@@ -5,6 +5,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from ..core.engine._db_common import is_local_mode
+
 # Root .env overrides backend/.env, without overwriting explicit process env vars.
 ROOT_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 BACKEND_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
@@ -16,13 +18,7 @@ if BACKEND_ENV_FILE.exists():
     load_dotenv(BACKEND_ENV_FILE)
 
 
-def is_local_mode() -> bool:
-    """Return whether CodeMap is configured to run in offline local mode."""
-    val = os.getenv("RUN_LOCAL", "").strip().lower()
-    if val in ("true", "1", "yes", "on"):
-        return True
-    mode = os.getenv("CODEMAP_MODE", "").strip().lower()
-    return mode == "local"
+__all__ = ["allowed_origins", "is_local_mode", "required_setting"]
 
 
 def required_setting(name: str) -> str:

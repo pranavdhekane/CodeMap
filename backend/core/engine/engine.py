@@ -17,7 +17,15 @@ AFTER_RUN_HOOKS: list = []
 
 
 def submit(
-    algorithm_name: str, project_id: int, raw_input: dict, commit_hash: str | None = None
+    algorithm_name: str,
+    project_id: int,
+    raw_input: dict,
+    commit_hash: str | None = None,
+    *,
+    branch: str | None = None,
+    trigger_source: str = "manual",
+    git_ref: str | None = None,
+    event_name: str | None = None,
 ) -> tuple[int, dict]:
     """Validate the request and create a queued run.
 
@@ -33,7 +41,14 @@ def submit(
         raise ValidationError(f"Invalid input: {error}") from error
     data.project_path = validate_project_path(data.project_path)
 
-    run_id = db.create_run(project_id, commit_hash)
+    run_id = db.create_run(
+        project_id,
+        commit_hash,
+        branch=branch,
+        trigger_source=trigger_source,
+        git_ref=git_ref,
+        event_name=event_name,
+    )
     return run_id, data.model_dump()
 
 
@@ -64,9 +79,26 @@ def execute(run_id: int, algorithm_name: str, validated_input: dict) -> None:
 
 
 def run_now(
-    algorithm_name: str, project_id: int, raw_input: dict, commit_hash: str | None = None
+    algorithm_name: str,
+    project_id: int,
+    raw_input: dict,
+    commit_hash: str | None = None,
+    *,
+    branch: str | None = None,
+    trigger_source: str = "manual",
+    git_ref: str | None = None,
+    event_name: str | None = None,
 ) -> int:
     """Submit and execute in one go (used by tests and the CLI)."""
-    run_id, data = submit(algorithm_name, project_id, raw_input, commit_hash)
+    run_id, data = submit(
+        algorithm_name,
+        project_id,
+        raw_input,
+        commit_hash,
+        branch=branch,
+        trigger_source=trigger_source,
+        git_ref=git_ref,
+        event_name=event_name,
+    )
     execute(run_id, algorithm_name, data)
     return run_id

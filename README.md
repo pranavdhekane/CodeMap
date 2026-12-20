@@ -12,11 +12,12 @@ Team CoCreate (Group 43), MES IMCC, FY MCA.
 
 | | Local mode | Cloud mode |
 |---|---|---|
-| Login | None | Yes (token auth) |
-| Start | One launcher file, browser opens automatically | Hosted FastAPI + React (later) |
-| Input | Local folder path | Zip upload |
-| Storage | SQLite | PostgreSQL |
-| Code leaves machine | Never | Uploaded, deleted after analysis |
+| Login | None | Yes (Supabase Auth + `cm_...` API keys for CI) |
+| Start | One launcher file, browser opens automatically | Hosted FastAPI + React |
+| Input | Local folder path, ZIP, public Git repo | ZIP, folder upload, public Git repo, GitHub Actions CI |
+| Updates | Manual multi-branch Git refresh | Multi-branch Git refresh + GitHub Actions triggers |
+| Storage | SQLite | PostgreSQL (Supabase) |
+| Code leaves machine | Never | Analyzed in temp dir, deleted after analysis |
 | AI | Optional, user's choice | Optional, user's choice |
 
 AI is **off by default** in both modes. The rule-based engine always works without it. AI only adds extra explanations on top of the results.
@@ -39,7 +40,8 @@ codemap/
 │   │   ├── analyzers/   # algorithms plug in here (one file each, auto-registered)
 │   │   ├── docs/        # documentation + onboarding report generator
 │   │   └── ai/          # optional AI layer (off by default)
-│   ├── app/             # FastAPI: routes, auth, upload, config, db
+│   ├── app/             # FastAPI: routes, auth, upload, ingestion, CI, config
+│   ├── migrations/      # Supabase SQL schema migrations
 │   ├── cli/             # CLI that calls core directly
 │   └── tests/
 ├── frontend/            # Vite + React + TypeScript + shadcn/ui + Tailwind (Turborepo)
@@ -181,6 +183,13 @@ Commit small and often. One idea per commit. No "wip" or "changes" messages.
   2. In Supabase, open **Project Settings -> API** and copy the project URL, publishable key, and service role key.
   3. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_KEY` in `backend/.env`. Keep the service role key on the backend only. Every backend serving the same accounts must use the same Supabase project. Cloud mode requires shared storage; it does not fall back to a machine's SQLite database when the service key is missing.
   4. In Supabase **Authentication -> Providers -> Email**, keep email/password enabled. For quick local testing, either disable email confirmation or confirm the new account from the email Supabase sends.
+  5. Run [001_ci_and_branches.sql](backend/migrations/001_ci_and_branches.sql) once in the Supabase **SQL Editor** (adds `default_branch`, run metadata/branch columns, and the RLS-protected `api_key` table).
+
+### Git refresh, multi-branch runs & GitHub Actions CI
+
+- **Run history & refresh (Local + Cloud):** git-linked projects keep all runs under one `project_id`. Use **Refresh** on the dashboard or enter any branch name on the analysis page to compare runs across branches (`GET /api/projects/{id}/runs`, `POST /api/projects/{id}/refresh`). Failed retries preserve the latest successful run.
+- **GitHub Actions CI (Cloud only):** signed-in users open **CI / Keys** (`#integrations`) to create a `cm_...` API key (SHA-256 hashed in DB; account-wide or scoped to one project), save it as `CODEMAP_API_KEY` in GitHub secrets, and copy the generated `.github/workflows/codemap.yml` (push, PR, release, or manual triggers).
+  - Endpoints: `GET /api/keys`, `POST /api/keys`, `DELETE /api/keys/{id}`, `POST /api/ci/analyze` (`Authorization: Bearer cm_...`; accepts runner `.zip` upload for public/private repos or `repo` URL pull for public repos).
 
 ### Manual run (macOS / Linux or without `run.bat`)
 
