@@ -4,8 +4,8 @@ A quiet, planar interface across the landing page, sign-in and registration, pro
 
 ## Typography
 
-- **Space Grotesk Variable (`font-sans`)**: headings, navigation, buttons, labels, and body copy. Use `tabular-nums` for metrics.
-- **Newsreader (`font-serif` / `font-accent`)**: calm serif titles and italic accent words.
+- **Space Grotesk Variable (`font-sans`)**: page/section/modal headings, navigation, buttons, labels, and body copy. Use `tabular-nums` for metrics.
+- **Newsreader (`font-accent` / `font-serif`)**: italic accent words inside `font-sans` display headings and the `CodeMap.` brand wordmark only (not general titles or body copy).
 - **System monospace (`font-mono`, `code`, `pre`)**: file paths, symbol keys, repository slugs, commit hashes, YAML workflows, and inline code.
 
 Keep sentence case and readable metadata (`>= 12px`). Avoid widely spaced uppercase micro-labels.

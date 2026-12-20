@@ -25,7 +25,7 @@ Update this file in every PR that finishes something. Keep it short and honest.
 - [x] Stitch design samples (landing, login, dashboard) and prompts stored in `frontend/stitch_samples/`
 - [x] `frontend/DESIGN.md` written: design rules, product rules, component and animation specs, known gaps in the samples
 - [x] Frontend: theme constants (`packages/ui/src/theme/tokens.ts`): colors, fonts, type scale, spacing, motion; mapped to Tailwind v4 and CSS variables
-- [x] Frontend: self-hosted fonts (`@fontsource-variable/geist`, `@fontsource/newsreader`, `@fontsource/jetbrains-mono`) for air-gapped offline support
+- [x] Frontend: self-hosted fonts (`@fontsource-variable/space-grotesk`, `@fontsource/newsreader` for the `CodeMap.` wordmark and italic accent words only) plus system monospace stack for air-gapped offline support
 - [x] Frontend: mode config (`apps/web/src/config/mode.ts`) and centralized landing content (`apps/web/src/config/content/landing.ts`)
 - [x] Frontend: static landing page ported from Stitch reference adhering to all rules in `frontend/DESIGN.md` (Navbar, Hero with interactive AST graph, Privacy strip with typing simulator, Architecture pipeline, Inverted product inspection chamber, 6 feature rows, Execution modes with AI disclosure, Left-aligned final CTA, Footer with Team CoCreate credit, and Dev Tweaks Panel)
 - [x] Frontend: enabled light mode by default across ThemeProvider and components
@@ -68,6 +68,7 @@ Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Changelog
 
+- 20 Dec 2026: standardized remaining upright `font-serif` headings/copy (`IntegrationsPage`, `AnalysisPage`, `ConfirmModal`, `UploadModal`, `GraphChamber`) to `font-sans` (Space Grotesk Variable) to match all other pages; updated `frontend/DESIGN.md` and `STATUS.md` font guidance (Newsreader limited to the `CodeMap.` wordmark and italic `font-accent` words).
 - 20 Dec 2026: applied full UX, copy, local/cloud consistency, security/mode, and code-deduplication fixes from `ux_and_code_audit_temp.txt` across frontend and backend; updated `frontend/DESIGN.md` to match current design tokens.
 - 20 Dec 2026: added multi-branch Git refresh and run history (Local + Cloud), cloud-only `cm_...` API keys and GitHub Actions CI (`POST /api/ci/analyze`, `#integrations` workflow generator), Supabase migration `backend/migrations/001_ci_and_branches.sql`, and updated Landing/Login/Docs copy and markdown files.
 - 20 Dec 2026: unified local run on one port (`run.bat` builds the UI and runs `uvicorn --reload` on `127.0.0.1:8000` respecting `.env`), added `scripts/run_local.py`, Windows `.exe` builder (`scripts/build_exe.bat`), GitHub Releases workflow (`.github/workflows/release-exe.yml`), end-user Docs page (`#docs` / `/docs`, Swagger moved to `/api/docs`), custom delete/portaled modals, and mode-specific Home copy.

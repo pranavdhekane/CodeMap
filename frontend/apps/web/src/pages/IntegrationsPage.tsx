@@ -178,7 +178,7 @@ export function IntegrationsPage({
       onSignOut={onSignOut}
     >
       <header className="border-b border-hairline pb-6">
-        <h1 className="font-serif text-3xl font-medium tracking-[-0.02em] text-ink md:text-[38px]">
+        <h1 className="font-sans text-3xl font-medium tracking-[-0.03em] text-ink md:text-[38px]">
           GitHub Actions &amp; API Keys
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
@@ -198,7 +198,7 @@ export function IntegrationsPage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <KeyRound className="size-4 text-accent" strokeWidth={1.6} />
-            <h2 className="font-serif text-2xl font-medium tracking-[-0.01em] text-ink">
+            <h2 className="font-sans text-2xl font-medium tracking-[-0.025em] text-ink">
               API Keys
             </h2>
           </div>
@@ -396,7 +396,7 @@ export function IntegrationsPage({
       {/* Section 2: GitHub Actions Workflow Generator */}
       <section className="space-y-6">
         <div>
-          <h2 className="font-serif text-2xl font-medium tracking-[-0.01em] text-ink">
+          <h2 className="font-sans text-2xl font-medium tracking-[-0.025em] text-ink">
             GitHub Actions workflow
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -434,6 +434,11 @@ export function IntegrationsPage({
                   </option>
                 ))}
               </select>
+              <p className="text-xs text-muted-foreground">
+                Leave as <span className="font-medium text-ink">All projects</span>{" "}
+                with an unscoped key to reuse one key across multiple repos
+                (updates the matching project or creates a new one).
+              </p>
             </div>
 
             <div className="space-y-1.5">
@@ -510,7 +515,9 @@ export function IntegrationsPage({
                 <span>
                   <span className="font-medium">Upload ZIP</span>
                   <span className="block text-muted-foreground">
-                    Works with public &amp; private repos, PRs, and releases.
+                    Required for private repos (uses{" "}
+                    <code className="font-mono text-ink">actions/checkout@v4</code>
+                    ; no GitHub token needed in CodeMap).
                   </span>
                 </span>
               </label>
@@ -525,7 +532,7 @@ export function IntegrationsPage({
                 <span>
                   <span className="font-medium">Pull by repo URL</span>
                   <span className="block text-muted-foreground">
-                    Public repositories only.
+                    Public repositories only (private repos return HTTP 400).
                   </span>
                 </span>
               </label>

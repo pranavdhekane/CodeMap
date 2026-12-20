@@ -72,7 +72,7 @@ export function buildWorkflowYaml({
     uploadMode === "zip"
       ? `      - name: Package Python sources
         run: |
-          python - <<'PY'
+          python3 - <<'PY'
           import os, zipfile
           skip = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build"}
           with zipfile.ZipFile("codemap_src.zip", "w", zipfile.ZIP_DEFLATED) as zf:
