@@ -15,8 +15,8 @@ Inherited projects usually have no documentation. Reading code file by file take
 
 ## Modes
 
-1. **Cloud**: user logs in, uploads a project zip, results saved per user, history, sharing later.
-2. **Local**: no login. Run one launcher file; the frontend opens in the browser straight at the project overview.
+1. **Cloud**: user logs in (Supabase Auth), imports via ZIP, folder upload, public Git URL, or GitHub Actions CI (with cloud-only `cm_...` API keys), refreshes across branches, and keeps per-account run history in PostgreSQL.
+2. **Local**: no login. Run one launcher file; the frontend opens in the browser straight at the workspace with SQLite storage and multi-branch Git refresh.
 3. **AI is optional in both**, user's choice, off by default. The rule-based engine is always the base.
 
 > Note: the optional AI toggle is an addition to the submitted proposal (which says "no AI required"). It does not replace the rule-based engine. Mention it to the faculty guide.

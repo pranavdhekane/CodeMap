@@ -3,11 +3,8 @@ import { useTheme } from "@/components/theme-provider"
 import { Button } from "@workspace/ui/components/button"
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
-  const isDark =
-    theme === "dark" ||
-    (theme === "system" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches)
+  const { resolvedTheme, setTheme } = useTheme()
+  const isDark = resolvedTheme === "dark"
   return (
     <Button
       variant="ghost"

@@ -14,7 +14,8 @@
 @theme inline {
   --font-sans: "Space Grotesk Variable", sans-serif;
   --font-serif: "Newsreader", serif;
-  --font-mono: "Space Grotesk Variable", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Monaco,
+    Consolas, "Liberation Mono", "Courier New", monospace;
   --color-paper: var(--editorial-paper);
   --color-ink: var(--editorial-ink);
   --color-hairline: var(--editorial-hairline);
@@ -172,7 +173,7 @@
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   h1,
   h2,
@@ -224,7 +225,7 @@
   pre,
   kbd,
   samp {
-    font-family: var(--font-sans);
+    font-family: var(--font-mono);
   }
   ::selection {
     background: var(--editorial-accent);

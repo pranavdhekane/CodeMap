@@ -1,5 +1,6 @@
 import { Button } from "@workspace/ui/components/button"
 import { ConstellationCompass } from "@/components/Illustrations"
+import { isLocalMode } from "@/config/mode"
 
 interface EmptyStateProps {
   onNewProject: () => void
@@ -12,6 +13,8 @@ export function EmptyState({
   onSeedDemo,
   isSeeding,
 }: EmptyStateProps) {
+  const isLocal = isLocalMode()
+
   return (
     <section className="flex w-full flex-col items-center justify-center py-16 text-center md:py-24">
       <ConstellationCompass className="mb-6 h-auto w-60 max-w-full" />
@@ -21,12 +24,15 @@ export function EmptyState({
       </h2>
 
       <p className="mt-2.5 max-w-md text-sm leading-relaxed text-muted-foreground">
-        Add a public Git URL or <span className="font-mono text-xs text-ink">user/repo</span>, a ZIP archive, or a local folder — or explore the sample project.
+        Add a public Git URL or{" "}
+        <span className="font-mono text-xs text-ink">owner/repo</span>, a ZIP
+        archive, or {isLocal ? "a local folder" : "a folder upload"} — or
+        explore the sample project.
       </p>
 
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <Button size="lg" onClick={onNewProject}>
-          Add project
+        <Button variant="secondary" size="lg" onClick={onNewProject}>
+          New project
         </Button>
 
         {onSeedDemo && (

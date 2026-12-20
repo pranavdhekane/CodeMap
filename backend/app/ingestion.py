@@ -246,6 +246,43 @@ def parse_git_source(raw: str) -> ParsedGitSource:
     return _build_codeberg_source(segments)
 
 
+def build_git_source_for_branch(repo_url: str, branch: str | None = None) -> ParsedGitSource:
+    """Build a ParsedGitSource for a stored repository URL and optional branch override."""
+    base = parse_git_source(repo_url)
+    clean_branch = (branch or "").strip() or None
+    if not clean_branch:
+        return base
+
+    _validate_branch_name(clean_branch)
+    parsed = urlparse(base.repo_url)
+    segments = parsed.path.strip("/").split("/")
+    branch_parts = clean_branch.split("/")
+
+    if base.hostname == "github.com":
+        return _build_github_source([segments[0], segments[1], "tree", *branch_parts])
+    if base.hostname == "gitlab.com":
+        return _build_gitlab_source([*segments, "-", "tree", *branch_parts])
+    if base.hostname == "bitbucket.org":
+        return _build_bitbucket_source([segments[0], segments[1], "src", *branch_parts])
+    return _build_codeberg_source([segments[0], segments[1], "src", "branch", *branch_parts])
+
+
+def extract_zip_bytes(content: bytes, dest_dir: str) -> str | None:
+    """Safely validate size limits and extract Python files from ZIP archive bytes."""
+    if not content:
+        raise ValueError("Uploaded archive is empty")
+    limit_mb = MAX_ARCHIVE_BYTES // (1024 * 1024)
+    if len(content) > MAX_ARCHIVE_BYTES:
+        raise ValidationError(
+            f"Archive exceeds the {limit_mb} MB upload limit."
+        )
+    with tempfile.TemporaryDirectory(prefix="codemap_zip_") as tmp_dir:
+        zip_path = os.path.join(tmp_dir, "upload.zip")
+        with open(zip_path, "wb") as out:
+            out.write(content)
+        return _extract_python_archive(zip_path, dest_dir)
+
+
 def ensure_public_host(hostname: str) -> None:
     """Reject localhost, private, loopback, link-local, and reserved addresses."""
     host = hostname.strip().lower().rstrip(".")

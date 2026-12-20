@@ -3,15 +3,23 @@ import { Menu, X } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Logo } from "@/components/Logo"
 import { ThemeToggle } from "@/components/ThemeToggle"
-import { APP_VERSION, isLocalMode } from "@/config/mode"
+import { isLocalMode } from "@/config/mode"
+
+export type NavActivePage =
+  | "landing"
+  | "dashboard"
+  | "analysis"
+  | "docs"
+  | "integrations"
 
 interface NavbarProps {
   isAuthenticated?: boolean
-  activePage?: "docs"
+  activePage?: NavActivePage
   onNavigateLogin?: () => void
   onNavigateLanding?: () => void
   onNavigateDashboard?: () => void
   onNavigateDocs?: () => void
+  onNavigateIntegrations?: () => void
   onSignOut?: () => void
 }
 
@@ -30,27 +38,46 @@ export function Navbar({
   onNavigateLanding,
   onNavigateDashboard,
   onNavigateDocs,
+  onNavigateIntegrations,
   onSignOut,
 }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const isLocal = isLocalMode()
-  const modeLabel = isLocal
-    ? APP_VERSION !== "dev"
-      ? `Local · ${APP_VERSION}`
-      : "Local"
-    : "Cloud"
-  const links = isAuthenticated
-    ? [
-        { label: "Projects", href: "#dashboard" },
-        { label: "Docs", href: "#docs" },
-      ]
-    : [
-        { label: "Overview", href: "#map" },
-        { label: "What you get", href: "#cycles" },
-        { label: "Privacy", href: "#local" },
-        { label: "Modes", href: "#modes" },
-        { label: "Docs", href: "#docs" },
-      ]
+  const modeLabel = isLocal ? "Local" : "Cloud"
+
+  const links: Array<{ label: string; href: string; isActive: boolean }> =
+    isLocal
+      ? [
+          { label: "Home", href: "#overview", isActive: activePage === "landing" },
+          {
+            label: "Projects",
+            href: "#dashboard",
+            isActive: activePage === "dashboard" || activePage === "analysis",
+          },
+          { label: "Docs", href: "#docs", isActive: activePage === "docs" },
+        ]
+      : isAuthenticated
+        ? [
+            {
+              label: "Projects",
+              href: "#dashboard",
+              isActive: activePage === "dashboard" || activePage === "analysis",
+            },
+            {
+              label: "CI / Keys",
+              href: "#integrations",
+              isActive: activePage === "integrations",
+            },
+            { label: "Docs", href: "#docs", isActive: activePage === "docs" },
+          ]
+        : [
+            { label: "Overview", href: "#overview", isActive: activePage === "landing" },
+            { label: "Features", href: "#features", isActive: false },
+            { label: "Privacy", href: "#privacy", isActive: false },
+            { label: "Modes", href: "#modes", isActive: false },
+            { label: "Docs", href: "#docs", isActive: activePage === "docs" },
+          ]
+
   const brandAction = onNavigateLanding ?? onNavigateDashboard
 
   const handleLinkClick = (href: string) => {
@@ -59,23 +86,27 @@ export function Navbar({
       onNavigateDocs?.()
       return
     }
-    if (isAuthenticated) {
+    if (href === "#integrations") {
+      onNavigateIntegrations?.()
+      return
+    }
+    if (href === "#dashboard") {
       onNavigateDashboard?.()
       return
     }
     const id = href.replace(/^#/, "")
-    if (document.getElementById(id)) {
+    if (activePage === "landing" && document.getElementById(id)) {
       scrollToSection(href)
-    } else {
-      onNavigateLanding?.()
+      return
     }
+    onNavigateLanding?.()
   }
 
   return (
     <header className="sticky top-0 z-40 border-b border-hairline bg-paper">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
         <a
-          href="#map"
+          href="#overview"
           aria-label="CodeMap home"
           onClick={(event) => {
             if (brandAction) {
@@ -95,10 +126,9 @@ export function Navbar({
             <a
               key={link.label}
               href={link.href}
+              aria-current={link.isActive ? "page" : undefined}
               className={`text-[13.5px] font-medium transition-colors hover:text-ink ${
-                activePage === "docs" && link.href === "#docs"
-                  ? "text-ink"
-                  : "text-muted-foreground"
+                link.isActive ? "text-ink" : "text-muted-foreground"
               }`}
               onClick={(event) => {
                 event.preventDefault()
@@ -116,33 +146,36 @@ export function Navbar({
             {modeLabel}
           </span>
           <ThemeToggle />
-          {isAuthenticated ? (
+
+          {!isLocal && isAuthenticated && (
             <Button
               variant="ghost"
               size="sm"
-              onClick={
-                isLocal ? onNavigateLanding : onSignOut || onNavigateLanding
-              }
+              className="hidden md:inline-flex"
+              onClick={onSignOut ?? onNavigateLanding}
             >
-              {isLocal ? "Overview" : "Sign out"}
+              Sign out
             </Button>
-          ) : isLocal ? (
-            <button
-              type="button"
-              onClick={onNavigateDashboard}
-              className="hidden cursor-pointer text-[13.5px] font-semibold text-ink transition-colors hover:text-accent sm:inline-flex"
-            >
-              Open app →
-            </button>
-          ) : (
+          )}
+          {!isLocal && !isAuthenticated && (
             <button
               type="button"
               onClick={onNavigateLogin}
-              className="hidden cursor-pointer text-[13.5px] font-semibold text-ink transition-colors hover:text-accent sm:inline-flex"
+              className="hidden cursor-pointer text-[13.5px] font-semibold text-ink transition-colors hover:text-accent md:inline-flex"
             >
               Sign in →
             </button>
           )}
+          {isLocal && activePage === "landing" && (
+            <button
+              type="button"
+              onClick={onNavigateDashboard}
+              className="hidden cursor-pointer text-[13.5px] font-semibold text-ink transition-colors hover:text-accent md:inline-flex"
+            >
+              Open workspace →
+            </button>
+          )}
+
           <Button
             variant="ghost"
             size="icon"
@@ -167,7 +200,10 @@ export function Navbar({
             <a
               key={link.label}
               href={link.href}
-              className="px-2 py-2 text-sm font-medium text-ink hover:bg-row-hover"
+              aria-current={link.isActive ? "page" : undefined}
+              className={`px-2 py-2 text-sm font-medium hover:bg-row-hover ${
+                link.isActive ? "text-ink" : "text-muted-foreground"
+              }`}
               onClick={(event) => {
                 event.preventDefault()
                 handleLinkClick(link.href)
@@ -176,19 +212,40 @@ export function Navbar({
               {link.label}
             </a>
           ))}
-          {!isAuthenticated && (
-            <div className="mt-2 flex gap-2 border-t border-hairline pt-3">
-              {isLocal ? (
-                <Button size="sm" onClick={onNavigateDashboard}>
-                  Open app →
-                </Button>
-              ) : (
-                <Button size="sm" onClick={onNavigateLogin}>
-                  Sign in →
-                </Button>
-              )}
-            </div>
-          )}
+          <div className="mt-2 flex gap-2 border-t border-hairline pt-3">
+            {isLocal ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onNavigateDashboard?.()
+                }}
+              >
+                Open workspace →
+              </Button>
+            ) : isAuthenticated ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setMenuOpen(false)
+                  ;(onSignOut ?? onNavigateLanding)?.()
+                }}
+              >
+                Sign out
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onNavigateLogin?.()
+                }}
+              >
+                Sign in →
+              </Button>
+            )}
+          </div>
         </nav>
       )}
     </header>

@@ -1,10 +1,15 @@
-const SKIP_DIRS = new Set([
+export const IGNORED_DIRS = [
   ".git",
   ".venv",
   "venv",
   "node_modules",
   "__pycache__",
-])
+] as const
+
+export const IGNORED_DIRS_LABEL =
+  ".git, .venv, venv, node_modules, and __pycache__"
+
+const SKIP_DIRS = new Set<string>(IGNORED_DIRS)
 const MAX_PY_FILES = 5000
 const MAX_TOTAL_BYTES = 50 * 1024 * 1024 // 50 MB
 

@@ -152,15 +152,19 @@ class CloudProjectHistory(unittest.TestCase):
                 "algorithm": "file_stats", "project_id": project["project_id"],
                 "project_path": folder,
             })
-        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.status_code, 403)
         self.assertEqual(len(self.tables["analysis_run"]), 1)
 
     def test_background_analysis_inherits_request_owner(self):
         headers = self.headers("account-b")
         project = self.client.post("/api/projects", headers=headers, json={"name": "background"}).json()
         owners = []
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
-            engine.engine, "AFTER_RUN_HOOKS", [lambda run_id: owners.append(db.get_user_id())]
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(analysis, "_require_local_mode", return_value=None),
+            mock.patch.object(
+                engine.engine, "AFTER_RUN_HOOKS", [lambda run_id: owners.append(db.get_user_id())]
+            ),
         ):
             Path(folder, "app.py").write_text("print('hello')\n")
             response = self.client.post("/api/analyze", headers=headers, json={

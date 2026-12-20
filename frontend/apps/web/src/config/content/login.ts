@@ -1,18 +1,18 @@
 export const loginContent = {
   backToLanding: "Back to home",
   signIn: {
-    subtext: "Sign in to view your saved projects and analyses.",
+    subtext: "Sign in for saved run history, branch refresh, and GitHub Actions CI.",
     submitLabel: "Sign in",
   },
   register: {
-    subtext: "Save your projects and explore their code structure.",
+    subtext: "Save projects, track branches, and connect GitHub Actions.",
     submitLabel: "Create account",
   },
   fields: {
     fullName: { label: "Full name", placeholder: "Your name" },
     workEmail: { label: "Email address", placeholder: "you@example.com" },
     password: { label: "Password", placeholder: "Enter your password" },
-    rememberDaemon: "Remember me",
+    rememberMe: "Remember me",
   },
   modeSwitch: {
     toRegister: "Don't have an account? Create one",

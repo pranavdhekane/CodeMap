@@ -1,56 +1,42 @@
-export interface DummyProject {
-  id: string
+import { IGNORED_DIRS_LABEL } from "@/utils/folderZip"
+
+export interface UiProject {
+  id: number
   name: string
   subtitle?: string
   repoUrl?: string
+  defaultBranch?: string
+  runsCount: number
+  branches: string[]
+  hasFailedRefresh: boolean
+  files: number
   modules: number
+  symbols: number
   edges: number
   cycles: number
   cycleNote?: string
-  size: string
-  sizeBytes: number
-  uploadedAt: string
+  lastAnalyzed: string
   order: number
 }
 
 export const dashboardContent = {
-  header: {
-    description:
-      "Explore saved analyses or add a Python project from a ZIP archive, public Git repository, or local folder.",
-  },
   filters: {
     searchPlaceholder: "Search projects…",
-    scopeAll: "All",
-    scopeMine: "Mine",
     sortOptions: [
-      { id: "RECENT", label: "Most recent", display: "Most recent" },
-      { id: "NAME_ASC", label: "Name (A–Z)", display: "Name (A–Z)" },
-      { id: "CYCLES", label: "Cycle count", display: "Cycle count" },
-      { id: "SIZE", label: "Project size", display: "Project size" },
+      { id: "RECENT", label: "Most recent" },
+      { id: "NAME_ASC", label: "Name (A–Z)" },
+      { id: "CYCLES", label: "Cycle count" },
+      { id: "SYMBOLS", label: "Symbol count" },
     ],
   },
   tableHeader: {
     repository: "Project",
     timestamp: "Last analyzed",
     metrics: "Analysis summary",
-    size: "Size",
+    symbols: "Symbols",
     action: "Actions",
   },
-  statusTicker: {
-    liveEngine: "Saved analyses",
-    totalParsed: "Total:",
-    modulesSuffix: "modules",
-    cacheLabel: "Size:",
-  },
-  emptyState: {
-    title: "No projects yet",
-    description:
-      "Add a Python project from a ZIP archive, a public Git URL or owner/repo, or a local folder—or explore the sample project.",
-    cta: "New project",
-    privacyBadge: "Static AST analysis · Source code is never executed",
-  },
   uploadModal: {
-    tag: "Static analysis",
     title: "Add a project",
     closeAria: "Close dialog",
     slugLabel: "Project name",
@@ -59,38 +45,36 @@ export const dashboardContent = {
       zip: "ZIP archive",
       git: "Git repo",
       local: "Local folder",
+      folderUpload: "Upload folder",
     },
     dropzone: {
       idlePrimary: "Drop a",
       idleBadge: ".zip",
       idleSecondary: "here or click to browse",
-      constraint: "Max 50 MB · Python projects only",
+      constraint: "Max 50 MB compressed · Python projects only",
     },
     git: {
       label: "Repository URL or owner/repo",
       placeholder: "pallets/flask or https://github.com/pallets/flask",
-      hint: "Supports public repositories on GitHub, GitLab, Bitbucket, and Codeberg, branch links, or GitHub owner/repo shorthand.",
+      hint: "GitHub, GitLab, Bitbucket, or Codeberg public URLs, branch links, or owner/repo.",
       submit: "Import & analyze",
       privacyNote:
-        "The public repository archive is downloaded temporarily for analysis, then removed. Source code is never executed.",
+        "Public repos are downloaded temporarily and removed after analysis.",
     },
     local: {
       pathLabel: "Folder path on this machine",
       pathPlaceholder: "D:\\projects\\my-app or /home/user/my-app",
-      pathHint:
-        "Analyzed directly from disk without copying or uploading files. Ignored folders like .git, .venv, node_modules, and __pycache__ are skipped.",
+      pathHint: "Analyzed directly from disk without uploading files.",
       divider: "or",
       pickerLabel: "Choose a folder from your computer",
-      pickerHint:
-        "Only Python (.py, .pyi) files outside .git, .venv, node_modules, and __pycache__ are packaged (max 50 MB).",
+      pickerHint: `Packages .py and .pyi files (max 50 MB uncompressed). Skips ${IGNORED_DIRS_LABEL}.`,
       pickerBtn: "Browse folder",
       submit: "Analyze folder",
     },
-    fileSelected: { metaSuffix: "ZIP archive", removeBtn: "Remove" },
-    folderSelected: { removeBtn: "Remove" },
+    fileSelected: { metaSuffix: "ZIP archive" },
+    removeBtn: "Remove",
     cancelBtn: "Cancel",
     submitReady: "Analyze project",
-    privacyNote:
-      "Your project is read for static AST analysis. Source code is never executed.",
+    privacyNote: "Read-only AST analysis. Source code is never executed.",
   },
 } as const

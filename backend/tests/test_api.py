@@ -117,6 +117,13 @@ class AnalysisApi(unittest.TestCase):
         self.assertFalse(any(p["name"] == "calc_service" for p in projects_after))
         self.assertEqual(self.client.get(f"/api/projects/{calc['project_id']}").status_code, 404)
 
+    def test_upload_rejects_non_zip_with_multipart_content_type(self):
+        response = self.client.post(
+            "/api/projects/upload",
+            files={"file": ("notes.txt", b"hello", "multipart/form-data")},
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_seed_demo_project(self):
         resp = self.client.post("/api/projects/seed-demo")
         self.assertEqual(resp.status_code, 201)

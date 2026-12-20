@@ -1,20 +1,22 @@
 import { useState, useMemo, useEffect } from "react"
-import { Navbar } from "@/sections/Navbar/Navbar"
-import { Footer } from "@/sections/Footer/Footer"
+import { PageShell } from "@/components/PageShell"
 import { DashboardHeader } from "@/sections/Dashboard/DashboardHeader"
 import {
   FilterBar,
-  type ScopeFilter,
   type SortCriteria,
 } from "@/sections/Dashboard/FilterBar"
 import { ProjectList } from "@/sections/Dashboard/ProjectList"
 import { EmptyState } from "@/sections/Dashboard/EmptyState"
 import { UploadModal } from "@/sections/Dashboard/UploadModal"
-import { DeleteProjectModal } from "@/components/DeleteProjectModal"
-import { type DummyProject } from "@/config/content/dashboard"
+import { ConfirmModal } from "@/components/ConfirmModal"
+import { ErrorBanner } from "@/components/ErrorBanner"
+import { Button } from "@workspace/ui/components/button"
+import { type UiProject } from "@/config/content/dashboard"
+import { isLocalMode } from "@/config/mode"
 import {
   fetchProjects,
   seedDemoProject,
+  refreshProject,
   deleteProject,
   projectItemToUi,
 } from "@/api/projects"
@@ -26,6 +28,7 @@ interface DashboardPageProps {
   onNavigateLanding?: () => void
   onNavigateAnalysis?: (projectId: string) => void
   onNavigateDocs?: () => void
+  onNavigateIntegrations?: () => void
   onSignOut?: () => void
 }
 
@@ -35,28 +38,28 @@ export function DashboardPage({
   onNavigateLanding,
   onNavigateAnalysis,
   onNavigateDocs,
+  onNavigateIntegrations,
   onSignOut,
 }: DashboardPageProps) {
-  const [projects, setProjects] = useState<DummyProject[]>([])
+  const isLocal = isLocalMode()
+  const [projects, setProjects] = useState<UiProject[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSeeding, setIsSeeding] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
-  const [activeScope, setActiveScope] = useState<ScopeFilter>("ALL")
   const [activeSort, setActiveSort] = useState<SortCriteria>("RECENT")
   const [isModalOpen, setIsModalOpen] = useState(() => Boolean(pendingImport))
   const [modalInitialTab, setModalInitialTab] = useState<
     "ZIP" | "GIT" | "LOCAL"
-  >(() => pendingImport?.tab ?? "ZIP")
+  >(() => pendingImport?.tab ?? "GIT")
   const [modalInitialGit, setModalInitialGit] = useState(
     () => pendingImport?.repo ?? ""
   )
   const [reloadToken, setReloadToken] = useState(0)
-  const [projectToDelete, setProjectToDelete] = useState<DummyProject | null>(
-    null
-  )
+  const [projectToDelete, setProjectToDelete] = useState<UiProject | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [refreshingId, setRefreshingId] = useState<number | null>(null)
 
   useEffect(() => {
     if (!pendingImport) return
@@ -79,8 +82,9 @@ export function DashboardPage({
       })
       .catch((err: unknown) => {
         if (!active) return
-        const msg = err instanceof Error ? err.message : "Failed to load projects"
-        setErrorMessage(msg)
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to load projects"
+        )
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -98,11 +102,11 @@ export function DashboardPage({
       const uiProject = projectItemToUi(seeded, 0)
       setProjects((prev) => [uiProject, ...prev])
     } catch (err: unknown) {
-      const msg =
+      setErrorMessage(
         err instanceof Error
           ? err.message
-          : "Failed to load pre-analyzed demo project"
-      setErrorMessage(msg)
+          : "Failed to load sample project"
+      )
     } finally {
       setIsSeeding(false)
     }
@@ -111,7 +115,6 @@ export function DashboardPage({
   const filteredAndSortedProjects = useMemo(() => {
     let list = [...projects]
 
-    // Search filter
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim()
       list = list.filter(
@@ -122,24 +125,50 @@ export function DashboardPage({
       )
     }
 
-    // Sort
     list.sort((a, b) => {
       if (activeSort === "RECENT") return a.order - b.order
       if (activeSort === "NAME_ASC") return a.name.localeCompare(b.name)
       if (activeSort === "CYCLES") return b.cycles - a.cycles
-      if (activeSort === "SIZE") return b.sizeBytes - a.sizeBytes
+      if (activeSort === "SYMBOLS") return b.symbols - a.symbols
       return 0
     })
 
     return list
   }, [projects, searchQuery, activeSort])
 
-  const handleProjectCreated = (newProject: DummyProject) => {
-    setProjects((prev) => [newProject, ...prev])
-    onNavigateAnalysis?.(newProject.id)
+  const openNewProjectModal = () => {
+    setModalInitialTab("GIT")
+    setModalInitialGit("")
+    setIsModalOpen(true)
   }
 
-  const handleDeleteProject = (project: DummyProject) => {
+  const handleProjectCreated = (newProject: UiProject) => {
+    setProjects((prev) => [newProject, ...prev])
+    onNavigateAnalysis?.(String(newProject.id))
+  }
+
+  const handleRefreshProject = async (project: UiProject) => {
+    if (refreshingId !== null) return
+    try {
+      setRefreshingId(project.id)
+      setErrorMessage(null)
+      const updated = await refreshProject(project.id)
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === project.id ? projectItemToUi(updated, p.order) : p
+        )
+      )
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to refresh repository"
+      )
+      window.scrollTo({ top: 0, behavior: "smooth" })
+    } finally {
+      setRefreshingId(null)
+    }
+  }
+
+  const handleDeleteProject = (project: UiProject) => {
     setDeleteError(null)
     setProjectToDelete(project)
   }
@@ -149,89 +178,92 @@ export function DashboardPage({
     try {
       setIsDeleting(true)
       setDeleteError(null)
-      await deleteProject(parseInt(projectToDelete.id, 10))
+      await deleteProject(projectToDelete.id)
       setProjects((prev) => prev.filter((p) => p.id !== projectToDelete.id))
       setProjectToDelete(null)
     } catch (err: unknown) {
       setDeleteError(
-        err instanceof Error ? err.message : "Failed to remove project"
+        err instanceof Error ? err.message : "Failed to delete project"
       )
     } finally {
       setIsDeleting(false)
     }
   }
 
+  const hasProjects = projects.length > 0
+
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-paper font-sans text-ink antialiased">
-      <Navbar
-        isAuthenticated={true}
-        onNavigateLanding={onNavigateLanding}
-        onNavigateDocs={onNavigateDocs}
-        onNavigateDashboard={() => {
-          setSearchQuery("")
-          setActiveScope("ALL")
-          setActiveSort("RECENT")
-        }}
-        onSignOut={onSignOut || onNavigateLanding}
+    <PageShell
+      isAuthenticated={!isLocal}
+      activePage="dashboard"
+      mainClassName="mx-auto flex w-full max-w-6xl flex-grow flex-col px-5 py-8 md:px-8 md:py-12"
+      onNavigateLanding={onNavigateLanding}
+      onNavigateDocs={onNavigateDocs}
+      onNavigateIntegrations={onNavigateIntegrations}
+      onNavigateDashboard={() => {
+        setSearchQuery("")
+        setActiveSort("RECENT")
+      }}
+      onSignOut={onSignOut}
+    >
+      <DashboardHeader
+        showActions={!isLoading && hasProjects}
+        onNewProject={openNewProjectModal}
       />
 
-      <main className="mx-auto flex w-full max-w-6xl flex-grow flex-col px-5 py-8 md:px-8 md:py-12">
-        <DashboardHeader
-          onNewProject={() => {
-            setModalInitialTab("GIT")
-            setModalInitialGit("")
-            setIsModalOpen(true)
-          }}
+      {errorMessage && (
+        <ErrorBanner
+          message={errorMessage}
+          onRetry={loadProjects}
+          onDismiss={() => setErrorMessage(null)}
+          className="mt-6"
         />
+      )}
 
-        {errorMessage && (
-          <div className="mb-6 flex items-center justify-between rounded-[2px] border border-destructive/30 bg-danger-soft px-4 py-3 text-destructive">
-            <span className="font-mono text-xs">{errorMessage}</span>
-            <button
-              onClick={() => void loadProjects()}
-              className="cursor-pointer rounded-[2px] border border-destructive/30 bg-surface-white px-2.5 py-1 font-sans text-xs font-medium text-destructive hover:bg-danger-soft"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
+      {!isLoading && hasProjects && (
         <FilterBar
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          activeScope={activeScope}
-          onScopeChange={setActiveScope}
           activeSort={activeSort}
           onSortChange={setActiveSort}
-          countAll={filteredAndSortedProjects.length}
-          countMine={filteredAndSortedProjects.length}
         />
+      )}
 
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-24 text-center">
-            <div className="mb-4 size-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-            <span className="font-mono text-xs text-muted-foreground">
-              Loading projects…
-            </span>
-          </div>
-        ) : filteredAndSortedProjects.length > 0 ? (
-          <ProjectList
-            projects={filteredAndSortedProjects}
-            onProjectClick={(proj) => onNavigateAnalysis?.(proj.id)}
-            onProjectDelete={handleDeleteProject}
-          />
-        ) : errorMessage ? null : (
-          <EmptyState
-            onNewProject={() => {
-              setModalInitialTab("GIT")
-              setModalInitialGit("")
-              setIsModalOpen(true)
-            }}
-            onSeedDemo={handleSeedDemo}
-            isSeeding={isSeeding}
-          />
-        )}
-      </main>
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center py-24 text-center">
+          <div className="mb-4 size-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+          <span className="font-mono text-xs text-muted-foreground">
+            Loading projects…
+          </span>
+        </div>
+      ) : filteredAndSortedProjects.length > 0 ? (
+        <ProjectList
+          projects={filteredAndSortedProjects}
+          refreshingId={refreshingId}
+          onProjectClick={(proj) => onNavigateAnalysis?.(String(proj.id))}
+          onProjectRefresh={(proj) => void handleRefreshProject(proj)}
+          onProjectDelete={handleDeleteProject}
+        />
+      ) : hasProjects ? (
+        <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
+          <p className="font-mono text-xs text-muted-foreground">
+            No projects match &ldquo;{searchQuery.trim()}&rdquo;.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSearchQuery("")}
+          >
+            Clear search
+          </Button>
+        </div>
+      ) : errorMessage ? null : (
+        <EmptyState
+          onNewProject={openNewProjectModal}
+          onSeedDemo={handleSeedDemo}
+          isSeeding={isSeeding}
+        />
+      )}
 
       {isModalOpen && (
         <UploadModal
@@ -243,9 +275,21 @@ export function DashboardPage({
         />
       )}
 
-      <DeleteProjectModal
-        projectName={projectToDelete?.name ?? null}
-        isDeleting={isDeleting}
+      <ConfirmModal
+        isOpen={Boolean(projectToDelete)}
+        title="Delete project?"
+        description={
+          <>
+            Delete{" "}
+            <span className="font-mono font-medium text-ink">
+              {projectToDelete?.name}
+            </span>{" "}
+            and all of its saved analysis runs? This action cannot be undone.
+          </>
+        }
+        confirmLabel="Delete project"
+        confirmingLabel="Deleting…"
+        isBusy={isDeleting}
         errorMessage={deleteError}
         onCancel={() => {
           if (!isDeleting) {
@@ -255,8 +299,6 @@ export function DashboardPage({
         }}
         onConfirm={() => void confirmDeleteProject()}
       />
-
-      <Footer />
-    </div>
+    </PageShell>
   )
 }

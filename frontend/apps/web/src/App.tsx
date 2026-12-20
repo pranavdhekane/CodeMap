@@ -4,8 +4,10 @@ import { DocsPage } from "@/pages/DocsPage"
 import { LoginPage } from "@/pages/LoginPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { AnalysisPage } from "@/pages/AnalysisPage"
+import { IntegrationsPage } from "@/pages/IntegrationsPage"
 import { ScrollToTopButton } from "@/components/ScrollToTopButton"
 import { getCurrentUser, signOut } from "@/api/auth"
+import { fetchBackendMode } from "@/api/projects"
 import { isLocalMode } from "@/config/mode"
 import {
   type PageId,
@@ -15,8 +17,16 @@ import {
 } from "@/config/routes"
 
 function setWindowHash(hash: string): void {
-  if (typeof window !== "undefined") {
-    window.location.assign(hash)
+  if (typeof window !== "undefined" && window.location.hash !== hash) {
+    if (hash === "") {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`
+      )
+    } else {
+      window.location.assign(hash)
+    }
   }
 }
 
@@ -33,7 +43,7 @@ function getProjectIdFromHash(hash: string): string | null {
       return match[1]
     }
   } catch {
-    // fallback
+    // ignore malformed hash
   }
   return null
 }
@@ -56,20 +66,43 @@ function resolveInitialPage(isLocal: boolean): PageId {
 
 export function App() {
   const isLocal = isLocalMode()
-  const [isAuthenticated, setIsAuthenticated] = useState(() => isLocal)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isCheckingAuth, setIsCheckingAuth] = useState(() => !isLocal)
+  const [modeMismatch, setModeMismatch] = useState<"local" | "cloud" | null>(
+    null
+  )
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null)
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() => {
-    if (typeof window !== "undefined") {
-      return getProjectIdFromHash(window.location.hash)
+  const [docsSection, setDocsSection] = useState<"ci" | null>(null)
+  const [integrationsProjectId, setIntegrationsProjectId] = useState<
+    number | null
+  >(null)
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
+    () => {
+      if (typeof window !== "undefined") {
+        return getProjectIdFromHash(window.location.hash)
+      }
+      return null
     }
-    return null
-  })
+  )
   const [currentPage, setCurrentPage] = useState<PageId>(() =>
     resolveInitialPage(isLocal)
   )
 
-  // Synchronize authentication in Cloud Mode
+  useEffect(() => {
+    let active = true
+    void fetchBackendMode().then((backendMode) => {
+      if (!active || !backendMode) return
+      const expected = isLocal ? "local" : "cloud"
+      if (backendMode !== expected) {
+        setModeMismatch(backendMode)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [isLocal])
+
+  // Synchronize authentication in Cloud Mode only
   useEffect(() => {
     if (!isLocal) {
       void getCurrentUser().then((user) => {
@@ -80,7 +113,7 @@ export function App() {
 
     const handleHashChange = () => {
       const targetPage = resolvePageFromHash(window.location.hash, isLocal)
-      setCurrentPage(targetPage)
+      setCurrentPage((prev) => (prev === targetPage ? prev : targetPage))
       const pId = getProjectIdFromHash(window.location.hash)
       if (pId) {
         setSelectedProjectId(pId)
@@ -91,12 +124,31 @@ export function App() {
     return () => window.removeEventListener("hashchange", handleHashChange)
   }, [isLocal])
 
+  const activePage =
+    getRedirectForPage(currentPage, isAuthenticated, isLocal) ?? currentPage
+
+  useEffect(() => {
+    if (typeof document !== "undefined" && activePage !== "analysis") {
+      document.title = PAGE_ROUTES[activePage].title
+    }
+  }, [activePage])
+
   const navigateTo = (pageId: PageId) => {
     const redirect = getRedirectForPage(pageId, isAuthenticated, isLocal)
     const target = redirect ?? pageId
     setCurrentPage(target)
     setWindowHash(PAGE_ROUTES[target].defaultHash)
     window.scrollTo({ top: 0, behavior: "instant" })
+  }
+
+  const navigateToDocs = (section?: "ci") => {
+    setDocsSection(section ?? null)
+    navigateTo("docs")
+  }
+
+  const navigateToIntegrations = (projId?: number) => {
+    setIntegrationsProjectId(projId ?? null)
+    navigateTo("integrations")
   }
 
   const navigateToAnalysis = (projId?: string) => {
@@ -124,19 +176,41 @@ export function App() {
     return <div className="min-h-screen bg-paper" />
   }
 
-  // Enforce access control across all pages using the route map
-  const activePage =
-    getRedirectForPage(currentPage, isAuthenticated, isLocal) ?? currentPage
+  const mismatchBanner = modeMismatch ? (
+    <div
+      role="alert"
+      className="border-b border-warning/40 bg-warning-soft px-5 py-2 text-center font-mono text-xs text-warning"
+    >
+      Mode mismatch: frontend is built for {isLocal ? "local" : "cloud"} mode,
+      but the API is running in {modeMismatch} mode.
+    </div>
+  ) : null
 
   const content = (() => {
+    if (activePage === "integrations") {
+      return (
+        <div key="integrations" className="page-enter">
+          <IntegrationsPage
+            initialProjectId={integrationsProjectId}
+            onNavigateLanding={() => navigateTo("landing")}
+            onNavigateDashboard={() => navigateTo("dashboard")}
+            onNavigateDocs={() => navigateToDocs()}
+            onSignOut={() => void handleSignOut()}
+          />
+        </div>
+      )
+    }
+
     if (activePage === "docs") {
       return (
         <div key="docs" className="page-enter">
           <DocsPage
-            isAuthenticated={isAuthenticated}
+            isAuthenticated={!isLocal && isAuthenticated}
+            initialSection={docsSection}
             onNavigateLanding={() => navigateTo("landing")}
             onNavigateLogin={() => navigateTo("login")}
             onNavigateDashboard={() => navigateTo("dashboard")}
+            onNavigateIntegrations={() => navigateToIntegrations()}
             onSignOut={() => void handleSignOut()}
           />
         </div>
@@ -150,7 +224,8 @@ export function App() {
             projectId={selectedProjectId}
             onNavigateDashboard={() => navigateTo("dashboard")}
             onNavigateLanding={() => navigateTo("landing")}
-            onNavigateDocs={() => navigateTo("docs")}
+            onNavigateDocs={() => navigateToDocs()}
+            onNavigateIntegrations={(projId) => navigateToIntegrations(projId)}
             onSignOut={() => void handleSignOut()}
           />
         </div>
@@ -165,7 +240,8 @@ export function App() {
             onClearPendingImport={() => setPendingImport(null)}
             onNavigateLanding={() => navigateTo("landing")}
             onNavigateAnalysis={(projId) => navigateToAnalysis(projId)}
-            onNavigateDocs={() => navigateTo("docs")}
+            onNavigateDocs={() => navigateToDocs()}
+            onNavigateIntegrations={() => navigateToIntegrations()}
             onSignOut={() => void handleSignOut()}
           />
         </div>
@@ -176,6 +252,7 @@ export function App() {
       return (
         <div key="login" className="page-enter">
           <LoginPage
+            pendingImport={pendingImport}
             onNavigateLanding={() => navigateTo("landing")}
             onNavigateDashboard={() => {
               setIsAuthenticated(true)
@@ -189,9 +266,10 @@ export function App() {
     return (
       <div key="landing" className="page-enter">
         <LandingPage
-          isAuthenticated={isAuthenticated && !isLocal}
+          isAuthenticated={!isLocal && isAuthenticated}
           onNavigateLogin={() => navigateTo("login")}
-          onNavigateDocs={() => navigateTo("docs")}
+          onNavigateDocs={(section) => navigateToDocs(section)}
+          onNavigateIntegrations={() => navigateToIntegrations()}
           onNavigateDashboard={(preset) => {
             if (preset) setPendingImport(preset)
             navigateTo("dashboard")
@@ -204,8 +282,11 @@ export function App() {
 
   return (
     <>
+      {mismatchBanner}
       {content}
-      <ScrollToTopButton />
+      {(activePage === "landing" || activePage === "docs") && (
+        <ScrollToTopButton />
+      )}
     </>
   )
 }

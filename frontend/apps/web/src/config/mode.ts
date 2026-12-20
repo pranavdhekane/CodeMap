@@ -25,12 +25,6 @@ export function isLocalMode(): boolean {
   return envMode === "local"
 }
 
-export function isCloudMode(): boolean {
-  return !isLocalMode()
-}
-
-export const APP_MODE: AppMode = isLocalMode() ? "local" : "cloud"
-
 export const APP_VERSION: string =
   typeof __APP_VERSION__ !== "undefined" && __APP_VERSION__.trim()
     ? __APP_VERSION__.trim()

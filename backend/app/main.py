@@ -38,29 +38,21 @@ app.include_router(analysis_router)
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     """Report that the API process is running."""
-    return {"status": "ok", "local_mode": is_local_mode()}
+    return {"status": "ok", "run_local": is_local_mode()}
 
 
-@app.get("/api/config")
-def get_config() -> dict[str, Any]:
-    """Return runtime configuration flags."""
-    return {"run_local": is_local_mode()}
+def _reject_auth_in_local_mode() -> None:
+    if is_local_mode():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Authentication endpoints are disabled in local mode.",
+        )
 
 
 @app.post("/api/auth/signup")
 def signup(credentials: SignUpCredentials) -> dict[str, Any]:
     """Create a Supabase user and return a session when confirmation is disabled."""
-    if is_local_mode():
-        return {
-            "access_token": "local-token",
-            "refresh_token": "local-refresh-token",
-            "expires_in": 3600,
-            "user": {
-                "id": "local-user",
-                "email": "local@offline.machine",
-                "user_metadata": {"full_name": credentials.full_name or "Local User"},
-            },
-        }
+    _reject_auth_in_local_mode()
     return supabase_request(
         "signup",
         method="POST",
@@ -75,17 +67,7 @@ def signup(credentials: SignUpCredentials) -> dict[str, Any]:
 @app.post("/api/auth/login")
 def login(credentials: Credentials) -> dict[str, Any]:
     """Exchange email and password for a Supabase JWT session."""
-    if is_local_mode():
-        return {
-            "access_token": "local-token",
-            "refresh_token": "local-refresh-token",
-            "expires_in": 3600,
-            "user": {
-                "id": "local-user",
-                "email": "local@offline.machine",
-                "user_metadata": {"full_name": "Local User"},
-            },
-        }
+    _reject_auth_in_local_mode()
     return supabase_request(
         "token?grant_type=password",
         method="POST",
@@ -96,17 +78,7 @@ def login(credentials: Credentials) -> dict[str, Any]:
 @app.post("/api/auth/refresh")
 def refresh(token: RefreshToken) -> dict[str, Any]:
     """Exchange a refresh token for a fresh JWT session."""
-    if is_local_mode():
-        return {
-            "access_token": "local-token",
-            "refresh_token": "local-refresh-token",
-            "expires_in": 3600,
-            "user": {
-                "id": "local-user",
-                "email": "local@offline.machine",
-                "user_metadata": {"full_name": "Local User"},
-            },
-        }
+    _reject_auth_in_local_mode()
     return supabase_request(
         "token?grant_type=refresh_token",
         method="POST",

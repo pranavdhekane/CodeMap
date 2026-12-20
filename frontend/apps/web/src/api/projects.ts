@@ -1,13 +1,21 @@
 import { apiBaseUrl } from "./config"
 import { getStoredToken } from "./auth"
 import { isLocalMode } from "@/config/mode"
-import type { DummyProject } from "@/config/content/dashboard"
+import { formatRelativeTime } from "@/utils/format"
+import type { UiProject } from "@/config/content/dashboard"
+
+export { formatRelativeTime }
 
 export interface ProjectRun {
   run_id: number
+  project_id?: number
   status: string
   scanned_at: string
   commit_hash?: string | null
+  branch?: string | null
+  trigger_source?: string
+  git_ref?: string | null
+  event_name?: string | null
   files_count: number
   modules_count: number
   symbols_count: number
@@ -16,12 +24,39 @@ export interface ProjectRun {
   cycle_note?: string | null
 }
 
+export interface FailedRunSummary {
+  run_id: number
+  scanned_at: string
+  branch?: string | null
+  trigger_source?: string | null
+}
+
 export interface ProjectItem {
   project_id: number
   name: string
   description?: string | null
   repo_url?: string | null
+  default_branch?: string | null
+  runs_count?: number
+  branches?: string[]
+  last_failed_run?: FailedRunSummary | null
   latest_run?: ProjectRun | null
+}
+
+export interface ApiKeyItem {
+  api_key_id: number
+  user_id: string
+  name: string
+  key_prefix: string
+  project_id?: number | null
+  created_at: string
+  last_used_at?: string | null
+  expires_at?: string | null
+  revoked_at?: string | null
+}
+
+export interface CreatedApiKeyItem extends ApiKeyItem {
+  api_key: string
 }
 
 function authHeaders(): Record<string, string> {
@@ -58,6 +93,88 @@ export async function fetchProject(projectId: number): Promise<ProjectItem> {
     headers: authHeaders(),
   })
   return handleResponse<ProjectItem>(res)
+}
+
+export async function fetchProjectRuns(projectId: number): Promise<ProjectRun[]> {
+  const res = await fetch(`${apiBaseUrl}/projects/${projectId}/runs`, {
+    method: "GET",
+    headers: authHeaders(),
+  })
+  const data = await handleResponse<{ runs: ProjectRun[] }>(res)
+  return data.runs || []
+}
+
+export async function fetchBackendMode(): Promise<"local" | "cloud" | null> {
+  try {
+    const res = await fetch(`${apiBaseUrl}/health`, { method: "GET" })
+    if (!res.ok) return null
+    const data = (await res.json()) as { run_local?: boolean }
+    if (typeof data.run_local === "boolean") {
+      return data.run_local ? "local" : "cloud"
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export async function refreshProject(
+  projectId: number,
+  options?: {
+    branch?: string
+    algorithm?: string
+  }
+): Promise<ProjectItem> {
+  const res = await fetch(`${apiBaseUrl}/projects/${projectId}/refresh`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
+    body: JSON.stringify({
+      branch: options?.branch?.trim() || undefined,
+      algorithm: options?.algorithm || "basic_algo_1",
+    }),
+  })
+  return handleResponse<ProjectItem>(res)
+}
+
+export async function fetchApiKeys(): Promise<ApiKeyItem[]> {
+  const res = await fetch(`${apiBaseUrl}/keys`, {
+    method: "GET",
+    headers: authHeaders(),
+  })
+  const data = await handleResponse<{ keys: ApiKeyItem[] }>(res)
+  return data.keys || []
+}
+
+export async function createApiKey(
+  name: string,
+  projectId?: number | null
+): Promise<CreatedApiKeyItem> {
+  const res = await fetch(`${apiBaseUrl}/keys`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
+    body: JSON.stringify({
+      name: name.trim(),
+      project_id: projectId ?? null,
+    }),
+  })
+  return handleResponse<CreatedApiKeyItem>(res)
+}
+
+export async function revokeApiKey(apiKeyId: number): Promise<void> {
+  const res = await fetch(`${apiBaseUrl}/keys/${apiKeyId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    const errorBody = (await res.json().catch(() => null)) as { detail?: string } | null
+    throw new Error(errorBody?.detail ?? `Failed to revoke API key ${apiKeyId}`)
+  }
 }
 
 export async function uploadProjectZip(
@@ -194,6 +311,10 @@ export interface AnalysisRunDetails {
   project_id: number
   status: string
   commit_hash?: string | null
+  branch?: string | null
+  trigger_source?: string
+  git_ref?: string | null
+  event_name?: string | null
   scanned_at: string
   files: RunFile[]
   symbols: RunSymbol[]
@@ -209,51 +330,33 @@ export async function fetchAnalysisRun(runId: number): Promise<AnalysisRunDetail
   return handleResponse<AnalysisRunDetails>(res)
 }
 
-export function formatRelativeTime(isoString?: string | null): string {
-  if (!isoString) return "recently"
-  try {
-    const date = new Date(isoString)
-    const now = new Date()
-    const diffSecs = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000))
-    if (diffSecs < 60) return "just now"
-    if (diffSecs < 3600) {
-      const mins = Math.floor(diffSecs / 60)
-      return `${mins} min${mins > 1 ? "s" : ""} ago`
-    }
-    if (diffSecs < 86400) {
-      const hours = Math.floor(diffSecs / 3600)
-      return `${hours} hour${hours > 1 ? "s" : ""} ago`
-    }
-    const days = Math.floor(diffSecs / 86400)
-    return days === 1 ? "yesterday" : `${days} days ago`
-  } catch {
-    return "recently"
-  }
-}
-
-export function projectItemToUi(item: ProjectItem, index: number): DummyProject {
+export function projectItemToUi(item: ProjectItem, index: number): UiProject {
   const run = item.latest_run
-  const modules = run?.modules_count ?? run?.files_count ?? 0
+  const files = run?.files_count ?? 0
+  const modules = run?.modules_count ?? files
+  const symbols = run?.symbols_count ?? 0
   const edges = run?.edges_count ?? 0
   const cycles = run?.cycles_count ?? 0
   const cycleNote =
-    run?.cycle_note || (cycles > 0 ? `${cycles} circular dependencies flagged` : undefined)
+    run?.cycle_note ||
+    (cycles > 0 ? `${cycles} circular dependencies flagged` : undefined)
 
   return {
-    id: item.project_id.toString(),
+    id: item.project_id,
     name: item.name,
-    subtitle:
-      item.description ||
-      item.repo_url ||
-      `Python AST · ${run?.status === "done" ? "Analyzed" : run?.status || "Pending"}`,
+    subtitle: item.description || item.repo_url || undefined,
     repoUrl: item.repo_url ?? undefined,
+    defaultBranch: item.default_branch ?? undefined,
+    runsCount: item.runs_count ?? (run ? 1 : 0),
+    branches: item.branches ?? [],
+    hasFailedRefresh: Boolean(item.last_failed_run),
+    files,
     modules,
+    symbols,
     edges,
     cycles,
     cycleNote,
-    size: modules > 0 ? `${Math.round(modules * 1.8 + 12)} KB` : "—",
-    sizeBytes: modules * 1800,
-    uploadedAt: `scanned ${formatRelativeTime(run?.scanned_at)}`,
+    lastAnalyzed: formatRelativeTime(run?.scanned_at),
     order: index,
   }
 }
