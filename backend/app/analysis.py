@@ -31,12 +31,9 @@ from ..core.engine.validation import validate_project_path
 from .auth import bearer_token, current_user
 from .config import is_local_mode
 from .ingestion import (
-    check_directory_size,
-    clone_public_repo,
+    download_public_repo_archive,
     ensure_public_host,
     parse_git_source,
-    read_git_commit_hash,
-    remove_tree_force,
     resolve_local_folder,
 )
 
@@ -241,7 +238,7 @@ def _create_and_run_project(
 
 @router.post("/projects/git", status_code=201)
 def create_project_from_git(body: GitProjectRequest, user: User) -> dict[str, Any]:
-    """Shallow-clone a public git repository, analyze it, and delete the temporary checkout."""
+    """Download a public repository archive over HTTPS, analyze it, and clean up."""
     try:
         get_algorithm(body.algorithm)
     except KeyError as err:
@@ -254,33 +251,25 @@ def create_project_from_git(body: GitProjectRequest, user: User) -> dict[str, An
         raise HTTPException(status_code=400, detail=str(err)) from err
 
     proj_name = body.name.strip() if body.name and body.name.strip() else source.default_name
-    temp_dir = tempfile.mkdtemp(prefix="codemap_git_")
-    clone_dir = os.path.join(temp_dir, "repo")
-    try:
+    with tempfile.TemporaryDirectory(prefix="codemap_repo_") as temp_dir:
+        extract_dir = os.path.join(temp_dir, "repo")
         try:
-            commit_hash = clone_public_repo(source, clone_dir)
+            commit_hash = download_public_repo_archive(source, extract_dir)
         except TimeoutError as err:
             raise HTTPException(status_code=504, detail=str(err)) from err
-        except RuntimeError as err:
-            raise HTTPException(status_code=503, detail=str(err)) from err
-        except ValueError as err:
-            raise HTTPException(status_code=400, detail=str(err)) from err
-
-        try:
-            check_directory_size(clone_dir)
         except engine.ValidationError as err:
             raise HTTPException(status_code=422, detail=str(err)) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
 
         return _create_and_run_project(
             name=proj_name,
             description=body.description,
             repo_url=source.repo_url,
             algorithm=body.algorithm,
-            project_path=clone_dir,
+            project_path=extract_dir,
             commit_hash=commit_hash,
         )
-    finally:
-        remove_tree_force(temp_dir)
 
 
 @router.post("/projects/local", status_code=201)
@@ -301,7 +290,6 @@ def create_project_from_local(body: LocalProjectRequest, user: User) -> dict[str
         raise HTTPException(status_code=422, detail=str(err)) from err
 
     proj_name = body.name.strip() if body.name and body.name.strip() else default_name
-    commit_hash = read_git_commit_hash(full_path)
 
     return _create_and_run_project(
         name=proj_name,
@@ -309,7 +297,6 @@ def create_project_from_local(body: LocalProjectRequest, user: User) -> dict[str
         repo_url=None,
         algorithm=body.algorithm,
         project_path=full_path,
-        commit_hash=commit_hash,
     )
 
 

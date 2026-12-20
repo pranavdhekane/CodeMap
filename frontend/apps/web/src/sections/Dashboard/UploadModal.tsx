@@ -276,7 +276,7 @@ export function UploadModal({
         return
       }
       setIsLoading(true)
-      setLoadingLabel("Cloning repository and running analysis…")
+      setLoadingLabel("Downloading repository and running analysis…")
       setErrorMessage(null)
       try {
         const created = await importGitProject(gitInput, projectName)
@@ -286,7 +286,7 @@ export function UploadModal({
         setErrorMessage(
           err instanceof Error
             ? err.message
-            : "Failed to clone and analyze repository."
+            : "Failed to import and analyze repository."
         )
       } finally {
         setIsLoading(false)
