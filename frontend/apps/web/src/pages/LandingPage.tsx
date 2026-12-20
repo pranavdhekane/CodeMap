@@ -6,17 +6,24 @@ import {
   AstrolabeCycle,
   LayeredPrism,
 } from "@/components/Illustrations"
-import { isLocalMode } from "@/config/mode"
+import { APP_VERSION, WEB_APP_URL, isLocalMode } from "@/config/mode"
+import { RELEASES_URL } from "@/api/releases"
 import type { PendingImport } from "@/App"
 
 interface LandingPageProps {
+  isAuthenticated?: boolean
   onNavigateLogin?: () => void
   onNavigateDashboard?: (preset?: PendingImport) => void
+  onNavigateDocs?: () => void
+  onSignOut?: () => void
 }
 
 export function LandingPage({
+  isAuthenticated = false,
   onNavigateLogin,
   onNavigateDashboard,
+  onNavigateDocs,
+  onSignOut,
 }: LandingPageProps) {
   const [repoInput, setRepoInput] = useState("")
   const isLocal = isLocalMode()
@@ -30,8 +37,12 @@ export function LandingPage({
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-paper font-sans text-ink antialiased">
       <Navbar
+        isAuthenticated={isAuthenticated}
+        onNavigateLanding={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         onNavigateLogin={onNavigateLogin}
         onNavigateDashboard={() => onNavigateDashboard?.()}
+        onNavigateDocs={onNavigateDocs}
+        onSignOut={onSignOut}
       />
 
       <main className="flex-1">
@@ -43,7 +54,9 @@ export function LandingPage({
             <div className="max-w-md md:ml-auto md:text-right">
               <p className="mb-3 inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
                 <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
-                Python codebase visualizer
+                {isLocal
+                  ? `Running locally${APP_VERSION !== "dev" ? ` · ${APP_VERSION}` : ""}`
+                  : "Python codebase visualizer"}
               </p>
               <h1 className="font-sans text-[38px] leading-[1.06] font-medium tracking-[-0.03em] text-ink md:text-[50px]">
                 Understand any Python project{" "}
@@ -52,7 +65,9 @@ export function LandingPage({
                 </em>
               </h1>
               <p className="mt-4 text-[15px] leading-[1.7] text-muted-foreground">
-                CodeMap reads Python source files and shows how modules, classes, and functions connect—flagging circular dependencies, dead code, and unused imports without running your code.
+                {isLocal
+                  ? "Everything runs privately on your computer with no sign-in needed. Analyze folders on disk, ZIP archives, or public Git repos—saved right beside the app."
+                  : "Explore any Python project in your browser from a public Git repo, ZIP archive, or folder—with saved history and an offline Windows app."}
               </p>
 
               <form
@@ -88,8 +103,17 @@ export function LandingPage({
                   onClick={() => onNavigateDashboard?.({ tab: "LOCAL" })}
                   className="cursor-pointer underline-offset-4 hover:text-accent hover:underline"
                 >
-                  Open local folder
+                  {isLocal ? "Open local folder" : "Upload folder"}
                 </button>
+                {!isLocal && (
+                  <button
+                    type="button"
+                    onClick={onNavigateDocs}
+                    className="cursor-pointer text-ink underline-offset-4 hover:text-accent hover:underline"
+                  >
+                    Download for Windows →
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -162,10 +186,14 @@ export function LandingPage({
               </p>
               <button
                 type="button"
-                onClick={() => onNavigateDashboard?.({ tab: "LOCAL" })}
+                onClick={() =>
+                  isLocal
+                    ? onNavigateDashboard?.({ tab: "LOCAL" })
+                    : onNavigateDocs?.()
+                }
                 className="mt-7 cursor-pointer border border-ink bg-transparent px-6 py-2.5 font-sans text-[13px] font-medium text-ink transition-colors hover:bg-ink hover:text-paper"
               >
-                Use a local folder
+                {isLocal ? "Open a local folder" : "Download Windows app →"}
               </button>
             </div>
           </div>
@@ -178,48 +206,83 @@ export function LandingPage({
               <div>
                 <p className="inline-flex items-center gap-2 text-xs font-medium text-canvas-muted">
                   <span className="size-1.5 rounded-full bg-canvas-accent" />
-                  Local mode
+                  {isLocal ? "Local mode" : "Windows app"}
                 </p>
                 <h2 className="mt-3 font-sans text-2xl font-medium tracking-[-0.025em]">
                   Keep everything{" "}
                   <em className="font-accent font-normal">on your machine.</em>
                 </h2>
                 <p className="mt-3 max-w-sm text-sm leading-[1.7] text-canvas-muted">
-                  No sign-in required. Point directly at any folder on disk, upload ZIPs, or import public Git repos, stored in local SQLite.
+                  {isLocal
+                    ? "You are using CodeMap offline on your computer. No account required—your results stay saved right beside the app."
+                    : "Download CodeMap for Windows to run it offline with no sign-in required. Analyze folders directly from disk, ZIPs, or public Git repos."}
                 </p>
                 <button
                   type="button"
-                  onClick={() => onNavigateDashboard?.()}
+                  onClick={() =>
+                    isLocal ? onNavigateDashboard?.() : onNavigateDocs?.()
+                  }
                   className="mt-6 cursor-pointer border border-canvas-ink bg-transparent px-6 py-2 font-sans text-[13px] font-medium text-canvas-ink transition-colors hover:bg-canvas-ink hover:text-canvas-bg"
                 >
-                  Open workspace
+                  {isLocal ? "Open workspace" : "Download CodeMap.exe →"}
                 </button>
               </div>
 
               <div className="border-t border-canvas-hairline pt-10 md:border-t-0 md:border-l md:pt-0 md:pl-12">
                 <p className="inline-flex items-center gap-2 text-xs font-medium text-canvas-muted">
                   <span className="size-1.5 rounded-full bg-canvas-ink" />
-                  Cloud mode
+                  Web app
                 </p>
                 <h2 className="mt-3 font-sans text-2xl font-medium tracking-[-0.025em]">
                   Save and revisit{" "}
                   <em className="font-accent font-normal">your analyses.</em>
                 </h2>
                 <p className="mt-3 max-w-sm text-sm leading-[1.7] text-canvas-muted">
-                  Sign in for private per-account history with browser folder uploads, ZIP archives, public Git imports, and JSON export.
+                  {isLocal
+                    ? "Prefer analyzing projects in your browser with saved account history? Open the hosted web app or check for newer releases."
+                    : "Sign in to analyze projects in your browser and return to your saved history anytime."}
                 </p>
                 {!isLocal ? (
                   <button
                     type="button"
-                    onClick={onNavigateLogin}
+                    onClick={
+                      isAuthenticated
+                        ? () => onNavigateDashboard?.()
+                        : onNavigateLogin
+                    }
                     className="mt-6 cursor-pointer border border-canvas-ink bg-transparent px-6 py-2 font-sans text-[13px] font-medium text-canvas-ink transition-colors hover:bg-canvas-ink hover:text-canvas-bg"
                   >
-                    Sign in
+                    {isAuthenticated ? "Open workspace" : "Sign in"}
                   </button>
                 ) : (
-                  <p className="mt-6 text-xs text-canvas-muted">
-                    Available when configured in cloud mode.
-                  </p>
+                  <div className="mt-6 flex flex-wrap items-center gap-4">
+                    {WEB_APP_URL ? (
+                      <a
+                        href={WEB_APP_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex cursor-pointer border border-canvas-ink bg-transparent px-6 py-2 font-sans text-[13px] font-medium text-canvas-ink transition-colors hover:bg-canvas-ink hover:text-canvas-bg"
+                      >
+                        Open web app →
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onNavigateDocs}
+                        className="cursor-pointer border border-canvas-ink bg-transparent px-6 py-2 font-sans text-[13px] font-medium text-canvas-ink transition-colors hover:bg-canvas-ink hover:text-canvas-bg"
+                      >
+                        Docs &amp; updates →
+                      </button>
+                    )}
+                    <a
+                      href={RELEASES_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-xs text-canvas-muted underline-offset-4 hover:text-canvas-ink hover:underline"
+                    >
+                      Releases →
+                    </a>
+                  </div>
                 )}
               </div>
             </div>
@@ -230,7 +293,7 @@ export function LandingPage({
         </section>
       </main>
 
-      <Footer />
+      <Footer onNavigateDocs={onNavigateDocs} />
     </div>
   )
 }

@@ -10,6 +10,7 @@ import {
 import { ProjectList } from "@/sections/Dashboard/ProjectList"
 import { EmptyState } from "@/sections/Dashboard/EmptyState"
 import { UploadModal } from "@/sections/Dashboard/UploadModal"
+import { DeleteProjectModal } from "@/components/DeleteProjectModal"
 import { type DummyProject } from "@/config/content/dashboard"
 import {
   fetchProjects,
@@ -24,6 +25,7 @@ interface DashboardPageProps {
   onClearPendingImport?: () => void
   onNavigateLanding?: () => void
   onNavigateAnalysis?: (projectId: string) => void
+  onNavigateDocs?: () => void
   onSignOut?: () => void
 }
 
@@ -32,6 +34,7 @@ export function DashboardPage({
   onClearPendingImport,
   onNavigateLanding,
   onNavigateAnalysis,
+  onNavigateDocs,
   onSignOut,
 }: DashboardPageProps) {
   const [projects, setProjects] = useState<DummyProject[]>([])
@@ -49,6 +52,11 @@ export function DashboardPage({
     () => pendingImport?.repo ?? ""
   )
   const [reloadToken, setReloadToken] = useState(0)
+  const [projectToDelete, setProjectToDelete] = useState<DummyProject | null>(
+    null
+  )
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!pendingImport) return
@@ -131,19 +139,25 @@ export function DashboardPage({
     onNavigateAnalysis?.(newProject.id)
   }
 
-  const handleDeleteProject = async (project: DummyProject) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to remove "${project.name}" from your CodeMap history? This will delete its analysis data.`
-    )
-    if (!confirmed) return
+  const handleDeleteProject = (project: DummyProject) => {
+    setDeleteError(null)
+    setProjectToDelete(project)
+  }
 
+  const confirmDeleteProject = async () => {
+    if (!projectToDelete || isDeleting) return
     try {
-      await deleteProject(parseInt(project.id, 10))
-      setProjects((prev) => prev.filter((p) => p.id !== project.id))
+      setIsDeleting(true)
+      setDeleteError(null)
+      await deleteProject(parseInt(projectToDelete.id, 10))
+      setProjects((prev) => prev.filter((p) => p.id !== projectToDelete.id))
+      setProjectToDelete(null)
     } catch (err: unknown) {
-      const msg =
+      setDeleteError(
         err instanceof Error ? err.message : "Failed to remove project"
-      alert(msg)
+      )
+    } finally {
+      setIsDeleting(false)
     }
   }
 
@@ -152,6 +166,7 @@ export function DashboardPage({
       <Navbar
         isAuthenticated={true}
         onNavigateLanding={onNavigateLanding}
+        onNavigateDocs={onNavigateDocs}
         onNavigateDashboard={() => {
           setSearchQuery("")
           setActiveScope("ALL")
@@ -227,6 +242,19 @@ export function DashboardPage({
           onProjectCreated={handleProjectCreated}
         />
       )}
+
+      <DeleteProjectModal
+        projectName={projectToDelete?.name ?? null}
+        isDeleting={isDeleting}
+        errorMessage={deleteError}
+        onCancel={() => {
+          if (!isDeleting) {
+            setProjectToDelete(null)
+            setDeleteError(null)
+          }
+        }}
+        onConfirm={() => void confirmDeleteProject()}
+      />
 
       <Footer />
     </div>

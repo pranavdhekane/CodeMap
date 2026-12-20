@@ -256,7 +256,7 @@
 }
 
 .page-enter {
-  animation: pageEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

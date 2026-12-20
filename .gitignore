@@ -7,9 +7,13 @@ venv/
 .ruff_cache/
 *.egg-info/
 
-# Node / frontend
+# Node / frontend / packaging
 node_modules/
 frontend/dist/
+frontend/apps/web/dist/
+build/
+dist/
+*.spec
 
 # Secrets and env
 .env

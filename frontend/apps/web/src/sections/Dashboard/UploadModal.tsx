@@ -7,6 +7,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react"
+import { createPortal } from "react-dom"
 import {
   Upload,
   FileArchive,
@@ -357,7 +358,7 @@ export function UploadModal({
   const privacyText =
     activeTab === "GIT" ? uploadModal.git.privacyNote : uploadModal.privacyNote
 
-  return (
+  return createPortal(
     <div
       onClick={() => {
         if (!isLoading) handleResetAndClose()
@@ -718,6 +719,7 @@ export function UploadModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { LandingPage } from "@/pages/LandingPage"
+import { DocsPage } from "@/pages/DocsPage"
 import { LoginPage } from "@/pages/LoginPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { AnalysisPage } from "@/pages/AnalysisPage"
@@ -42,6 +43,17 @@ export interface PendingImport {
   repo?: string
 }
 
+function resolveInitialPage(isLocal: boolean): PageId {
+  if (typeof window === "undefined") return "landing"
+  if (
+    !window.location.hash &&
+    window.location.pathname.replace(/\/+$/, "").toLowerCase() === "/docs"
+  ) {
+    return "docs"
+  }
+  return resolvePageFromHash(window.location.hash, isLocal)
+}
+
 export function App() {
   const isLocal = isLocalMode()
   const [isAuthenticated, setIsAuthenticated] = useState(() => isLocal)
@@ -53,12 +65,9 @@ export function App() {
     }
     return null
   })
-  const [currentPage, setCurrentPage] = useState<PageId>(() => {
-    if (typeof window !== "undefined") {
-      return resolvePageFromHash(window.location.hash, isLocal)
-    }
-    return "landing"
-  })
+  const [currentPage, setCurrentPage] = useState<PageId>(() =>
+    resolveInitialPage(isLocal)
+  )
 
   // Synchronize authentication in Cloud Mode
   useEffect(() => {
@@ -120,6 +129,20 @@ export function App() {
     getRedirectForPage(currentPage, isAuthenticated, isLocal) ?? currentPage
 
   const content = (() => {
+    if (activePage === "docs") {
+      return (
+        <div key="docs" className="page-enter">
+          <DocsPage
+            isAuthenticated={isAuthenticated}
+            onNavigateLanding={() => navigateTo("landing")}
+            onNavigateLogin={() => navigateTo("login")}
+            onNavigateDashboard={() => navigateTo("dashboard")}
+            onSignOut={() => void handleSignOut()}
+          />
+        </div>
+      )
+    }
+
     if (activePage === "analysis") {
       return (
         <div key="analysis" className="page-enter">
@@ -127,6 +150,7 @@ export function App() {
             projectId={selectedProjectId}
             onNavigateDashboard={() => navigateTo("dashboard")}
             onNavigateLanding={() => navigateTo("landing")}
+            onNavigateDocs={() => navigateTo("docs")}
             onSignOut={() => void handleSignOut()}
           />
         </div>
@@ -141,6 +165,7 @@ export function App() {
             onClearPendingImport={() => setPendingImport(null)}
             onNavigateLanding={() => navigateTo("landing")}
             onNavigateAnalysis={(projId) => navigateToAnalysis(projId)}
+            onNavigateDocs={() => navigateTo("docs")}
             onSignOut={() => void handleSignOut()}
           />
         </div>
@@ -164,11 +189,14 @@ export function App() {
     return (
       <div key="landing" className="page-enter">
         <LandingPage
+          isAuthenticated={isAuthenticated && !isLocal}
           onNavigateLogin={() => navigateTo("login")}
+          onNavigateDocs={() => navigateTo("docs")}
           onNavigateDashboard={(preset) => {
             if (preset) setPendingImport(preset)
             navigateTo("dashboard")
           }}
+          onSignOut={() => void handleSignOut()}
         />
       </div>
     )

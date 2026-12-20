@@ -11,6 +11,7 @@ import {
 import { Button } from "@workspace/ui/components/button"
 import { Navbar } from "@/sections/Navbar/Navbar"
 import { Footer } from "@/sections/Footer/Footer"
+import { DeleteProjectModal } from "@/components/DeleteProjectModal"
 import {
   fetchProjects,
   fetchProject,
@@ -26,6 +27,7 @@ interface AnalysisPageProps {
   projectId?: string | null
   onNavigateDashboard: () => void
   onNavigateLanding?: () => void
+  onNavigateDocs?: () => void
   onSignOut?: () => void
 }
 
@@ -35,6 +37,7 @@ export function AnalysisPage({
   projectId,
   onNavigateDashboard,
   onNavigateLanding,
+  onNavigateDocs,
   onSignOut,
 }: AnalysisPageProps) {
   const [project, setProject] = useState<ProjectItem | null>(null)
@@ -43,6 +46,8 @@ export function AnalysisPage({
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const [isDeleting, setIsDeleting] = useState(false)
+  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("graph")
   const [graphMode, setGraphMode] = useState<"import" | "call">("import")
   const [searchQuery, setSearchQuery] = useState("")
@@ -171,22 +176,25 @@ export function AnalysisPage({
     return run.files.filter((f) => f.path.toLowerCase().includes(q))
   }, [run, searchQuery])
 
-  // Delete Project handler
-  const handleDeleteProject = async () => {
+  // Delete Project handlers
+  const handleDeleteProject = () => {
     if (!project) return
-    const confirmed = window.confirm(
-      `Are you sure you want to remove "${project.name}" from your CodeMap history? This will delete all its analysis data.`
-    )
-    if (!confirmed) return
+    setDeleteError(null)
+    setShowDeleteModal(true)
+  }
 
+  const confirmDeleteProject = async () => {
+    if (!project || isDeleting) return
     try {
       setIsDeleting(true)
+      setDeleteError(null)
       await deleteProject(project.project_id)
+      setShowDeleteModal(false)
       onNavigateDashboard()
     } catch (err: unknown) {
-      const msg =
+      setDeleteError(
         err instanceof Error ? err.message : "Failed to remove project"
-      alert(msg)
+      )
       setIsDeleting(false)
     }
   }
@@ -314,6 +322,7 @@ export function AnalysisPage({
         isAuthenticated={true}
         onNavigateLanding={onNavigateLanding}
         onNavigateDashboard={onNavigateDashboard}
+        onNavigateDocs={onNavigateDocs}
         onSignOut={onSignOut || onNavigateLanding}
       />
 
@@ -1036,6 +1045,19 @@ export function AnalysisPage({
           </>
         ) : null}
       </main>
+
+      <DeleteProjectModal
+        projectName={showDeleteModal ? (project?.name ?? null) : null}
+        isDeleting={isDeleting}
+        errorMessage={deleteError}
+        onCancel={() => {
+          if (!isDeleting) {
+            setShowDeleteModal(false)
+            setDeleteError(null)
+          }
+        }}
+        onConfirm={() => void confirmDeleteProject()}
+      />
 
       <Footer />
     </div>

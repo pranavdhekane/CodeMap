@@ -27,7 +27,7 @@ Inherited projects usually have no documentation. Reading code file by file take
 - Engine: pure Python using the built-in `ast` module
 - Frontend: React + TypeScript (Vite), shadcn/ui + Tailwind CSS v4 in a Turborepo, graph with Cytoscape.js. Design rules in `frontend/DESIGN.md`
 - Database: SQLite (local), PostgreSQL (cloud)
-- Local run: FastAPI serves the built frontend, a launcher script starts it and opens the browser. During development, the Vite dev server runs alongside FastAPI.
+- Local run: FastAPI serves both the built frontend and `/api/*` on one port (`127.0.0.1:8000`) via `run.bat` (builds UI, runs `uvicorn --reload` respecting `.env`), `scripts/run_local.py` (forces `RUN_LOCAL=true`, opens browser), or packaged `CodeMap.exe` (`scripts/build_exe.bat`, saves `codemap.db` beside the exe). Versioned `.exe` builds are published via GitHub Releases (`.github/workflows/release-exe.yml`) and listed on `#docs` / `/docs`. Swagger UI is at `/api/docs`.
 
 ## Architecture (simple)
 
