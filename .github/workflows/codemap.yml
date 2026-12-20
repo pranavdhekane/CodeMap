@@ -10,16 +10,32 @@ jobs:
   analyze:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger CodeMap analysis
+      - uses: actions/checkout@v4
+
+      - name: Package Python sources
+        run: |
+          python3 - <<'PY'
+          import os, zipfile
+          skip = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build"}
+          with zipfile.ZipFile("codemap_src.zip", "w", zipfile.ZIP_DEFLATED) as zf:
+              for root, dirs, files in os.walk("."):
+                  dirs[:] = [d for d in dirs if d not in skip]
+                  for name in files:
+                      if name.endswith((".py", ".pyi")):
+                          path = os.path.join(root, name)
+                          zf.write(path, os.path.relpath(path, "."))
+          PY
+
+      - name: Upload analysis to CodeMap
         env:
           CODEMAP_API_KEY: ${{ secrets.CODEMAP_API_KEY }}
         run: |
           BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
           curl -sfS -X POST "https://codemapbackend.vercel.app/api/ci/analyze" \
             -H "Authorization: Bearer ${CODEMAP_API_KEY}" \
-            -F "project_id=10" \
             -F "repo=${{ github.repository }}" \
             -F "branch=${BRANCH}" \
             -F "commit_hash=${{ github.sha }}" \
             -F "git_ref=${{ github.ref }}" \
-            -F "event_name=${{ github.event_name }}"
+            -F "event_name=${{ github.event_name }}" \
+            -F "file=@codemap_src.zip"

@@ -45,7 +45,7 @@ export function ConfirmModal({
       <div className="flex items-start justify-between gap-4">
         <h3
           id={titleId}
-          className="font-serif text-2xl font-medium tracking-[-0.02em] text-ink"
+          className="font-sans text-2xl font-medium tracking-[-0.025em] text-ink"
         >
           {title}
         </h3>

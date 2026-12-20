@@ -366,7 +366,7 @@ export function AnalysisPage({
                 <p className="text-xs text-muted-foreground">
                   Analyzed {formatRelativeTime(run.scanned_at)}
                 </p>
-                <h1 className="font-serif text-3xl font-medium tracking-[-0.02em] text-ink md:text-[38px]">
+                <h1 className="font-sans text-3xl font-medium tracking-[-0.03em] text-ink md:text-[38px]">
                   {project.name}
                 </h1>
                 {project.description && (
