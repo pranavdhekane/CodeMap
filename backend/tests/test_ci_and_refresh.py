@@ -284,6 +284,49 @@ class CloudApiKeysAndCiTests(unittest.TestCase):
         )
         self.assertEqual(wrong_repo.status_code, 403)
 
+        right_id_wrong_repo = self.client.post(
+            "/api/ci/analyze",
+            headers=self._auth(scoped_key),
+            data={
+                "project_id": str(p1["project_id"]),
+                "repo": "acme/other",
+                "algorithm": "file_stats",
+            },
+            files={"file": ("src.zip", z, "application/zip")},
+        )
+        self.assertEqual(right_id_wrong_repo.status_code, 403)
+
+        unscoped_key = self.client.post(
+            "/api/keys",
+            headers=self._auth("user-a"),
+            json={"name": "account-wide"},
+        ).json()["api_key"]
+        unscoped_mismatch = self.client.post(
+            "/api/ci/analyze",
+            headers=self._auth(unscoped_key),
+            data={
+                "project_id": str(p1["project_id"]),
+                "repo": "acme/two",
+                "algorithm": "file_stats",
+            },
+            files={"file": ("src.zip", z, "application/zip")},
+        )
+        self.assertEqual(unscoped_mismatch.status_code, 409)
+
+        right_id_git_suffix = self.client.post(
+            "/api/ci/analyze",
+            headers=self._auth(unscoped_key),
+            data={
+                "project_id": str(p1["project_id"]),
+                "repo": "https://github.com/acme/one.git",
+                "branch": "main",
+                "algorithm": "file_stats",
+            },
+            files={"file": ("src.zip", z, "application/zip")},
+        )
+        self.assertEqual(right_id_git_suffix.status_code, 201, right_id_git_suffix.text)
+        self.assertEqual(right_id_git_suffix.json()["project_id"], p1["project_id"])
+
         right_proj = self.client.post(
             "/api/ci/analyze",
             headers=self._auth(scoped_key),

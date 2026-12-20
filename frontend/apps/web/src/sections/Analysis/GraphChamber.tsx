@@ -373,7 +373,7 @@ export function GraphChamber({
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center py-16 text-center text-canvas-muted">
               <Info className="mb-2.5 size-5" strokeWidth={1.5} />
-              <p className="max-w-[210px] font-serif text-sm leading-relaxed">
+              <p className="max-w-[210px] font-sans text-sm leading-relaxed">
                 Select any node in the graph to inspect its metrics and
                 connections.
               </p>

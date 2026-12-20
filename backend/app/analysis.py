@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from ..core import analyzers  # noqa: F401  (imports every algorithm so they register)
 from ..core import engine
 from ..core.engine import db
+from ..core.engine._db_common import normalize_repo_url
 from ..core.engine.registry import get_algorithm
 from ..core.engine.validation import validate_project_path
 from .auth import bearer_token, current_user
@@ -513,6 +514,16 @@ async def ci_analyze(
         target_project = db.get_project(project_id)
         if target_project is None:
             raise HTTPException(status_code=404, detail="Project not found")
+        existing_repo = target_project.get("repo_url")
+        if (
+            parsed_source is not None
+            and existing_repo
+            and normalize_repo_url(existing_repo) != normalize_repo_url(parsed_source.repo_url)
+        ):
+            raise HTTPException(
+                status_code=403 if scoped_project_id is not None else 409,
+                detail="Repository does not match the target project's linked repository.",
+            )
     elif parsed_source is not None:
         existing = db.find_project_by_repo_url(parsed_source.repo_url)
         if existing is not None:
@@ -524,7 +535,10 @@ async def ci_analyze(
             if target_project is None:
                 raise HTTPException(status_code=404, detail="Project not found")
             existing_repo = target_project.get("repo_url")
-            if existing_repo and existing_repo.rstrip("/").lower() != parsed_source.repo_url.rstrip("/").lower():
+            if (
+                existing_repo
+                and normalize_repo_url(existing_repo) != normalize_repo_url(parsed_source.repo_url)
+            ):
                 raise HTTPException(status_code=403, detail="API key is not scoped to this repository")
         else:
             created_new = True

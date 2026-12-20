@@ -492,8 +492,30 @@ export function DocsPage({
                 </h2>
                 <p className="text-sm leading-[1.7] text-muted-foreground">
                   Append a new analysis run automatically on push, pull request,
-                  or release. ZIP upload works with both public and private
-                  repositories without storing GitHub tokens in CodeMap.
+                  or release. Use a single{" "}
+                  <span className="font-medium text-ink">All projects</span>{" "}
+                  API key without{" "}
+                  <code className="font-mono text-xs text-ink">project_id</code>{" "}
+                  to cover multiple repositories — matching repos append to the
+                  existing project, and new repos create one automatically.
+                </p>
+                <p className="text-sm leading-[1.7] text-muted-foreground">
+                  <span className="font-medium text-ink">Private repos:</span>{" "}
+                  use <span className="font-medium text-ink">Upload ZIP</span>{" "}
+                  mode (<code className="font-mono text-xs text-ink">actions/checkout@v4</code>{" "}
+                  +{" "}
+                  <code className="font-mono text-xs text-ink">
+                    -F &quot;file=@codemap_src.zip&quot;
+                  </code>
+                  ). No GitHub token is needed in CodeMap (if your repo
+                  restricts default workflow permissions, grant{" "}
+                  <code className="font-mono text-xs text-ink">
+                    contents: read
+                  </code>
+                  ). <span className="font-medium text-ink">Pull by repo URL</span>{" "}
+                  works only for public repositories and returns HTTP{" "}
+                  <code className="font-mono text-xs text-ink">400</code> on
+                  private ones.
                 </p>
               </div>
               <div className="space-y-4 md:col-span-6">
