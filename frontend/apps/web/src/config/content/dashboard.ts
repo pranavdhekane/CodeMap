@@ -2,6 +2,7 @@ export interface DummyProject {
   id: string
   name: string
   subtitle?: string
+  repoUrl?: string
   modules: number
   edges: number
   cycles: number
@@ -15,10 +16,10 @@ export interface DummyProject {
 export const dashboardContent = {
   header: {
     description:
-      "Explore your saved analyses or add a Python project to get started.",
+      "Explore saved analyses or add a Python project from a ZIP archive, public Git repository, or local folder.",
   },
   filters: {
-    searchPlaceholder: "Search your projects…",
+    searchPlaceholder: "Search projects…",
     scopeAll: "All",
     scopeMine: "Mine",
     sortOptions: [
@@ -44,24 +45,52 @@ export const dashboardContent = {
   emptyState: {
     title: "No projects yet",
     description:
-      "Upload a Python project ZIP, or explore a sample project to see how CodeMap works.",
+      "Add a Python project from a ZIP archive, a public Git URL or owner/repo, or a local folder—or explore the sample project.",
     cta: "New project",
-    privacyBadge: "Static analysis · Your code is never executed",
+    privacyBadge: "Static AST analysis · Source code is never executed",
   },
   uploadModal: {
-    tag: "Python analysis",
+    tag: "Static analysis",
     title: "Add a project",
     closeAria: "Close dialog",
     slugLabel: "Project name",
-    slugPlaceholder: "e.g. billing-service",
+    slugPlaceholder: "Auto-filled from source (optional)",
+    tabs: {
+      zip: "ZIP archive",
+      git: "Git repo",
+      local: "Local folder",
+    },
     dropzone: {
       idlePrimary: "Drop a",
       idleBadge: ".zip",
       idleSecondary: "here or click to browse",
       constraint: "Max 50 MB · Python projects only",
     },
+    git: {
+      label: "Repository URL or owner/repo",
+      placeholder: "pallets/flask or https://github.com/pallets/flask",
+      hint: "Supports public HTTPS Git URLs (GitHub, GitLab, Bitbucket, Codeberg), branch links, or GitHub owner/repo shorthand.",
+      submit: "Clone & analyze",
+      privacyNote:
+        "The public repository is shallow-cloned temporarily for analysis, then removed. Source code is never executed.",
+    },
+    local: {
+      pathLabel: "Folder path on this machine",
+      pathPlaceholder: "D:\\projects\\my-app or /home/user/my-app",
+      pathHint:
+        "Analyzed directly from disk without copying or uploading files. Ignored folders like .git, .venv, node_modules, and __pycache__ are skipped.",
+      divider: "or",
+      pickerLabel: "Choose a folder from your computer",
+      pickerHint:
+        "Only Python (.py, .pyi) files outside .git, .venv, node_modules, and __pycache__ are packaged (max 50 MB).",
+      pickerBtn: "Browse folder",
+      submit: "Analyze folder",
+    },
     fileSelected: { metaSuffix: "ZIP archive", removeBtn: "Remove" },
+    folderSelected: { removeBtn: "Remove" },
     cancelBtn: "Cancel",
     submitReady: "Analyze project",
+    privacyNote:
+      "Your project is read for static AST analysis. Source code is never executed.",
   },
 } as const

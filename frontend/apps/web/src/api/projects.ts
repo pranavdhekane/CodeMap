@@ -84,6 +84,50 @@ export async function uploadProjectZip(
   return handleResponse<ProjectItem>(res)
 }
 
+export async function importGitProject(
+  repo: string,
+  name?: string,
+  description?: string,
+  algorithm = "basic_algo_1"
+): Promise<ProjectItem> {
+  const res = await fetch(`${apiBaseUrl}/projects/git`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
+    body: JSON.stringify({
+      repo: repo.trim(),
+      name: name?.trim() || undefined,
+      description: description?.trim() || undefined,
+      algorithm,
+    }),
+  })
+  return handleResponse<ProjectItem>(res)
+}
+
+export async function importLocalProject(
+  path: string,
+  name?: string,
+  description?: string,
+  algorithm = "basic_algo_1"
+): Promise<ProjectItem> {
+  const res = await fetch(`${apiBaseUrl}/projects/local`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
+    body: JSON.stringify({
+      path: path.trim(),
+      name: name?.trim() || undefined,
+      description: description?.trim() || undefined,
+      algorithm,
+    }),
+  })
+  return handleResponse<ProjectItem>(res)
+}
+
 export async function seedDemoProject(): Promise<ProjectItem> {
   const res = await fetch(`${apiBaseUrl}/projects/seed-demo`, {
     method: "POST",
@@ -198,7 +242,11 @@ export function projectItemToUi(item: ProjectItem, index: number): DummyProject 
   return {
     id: item.project_id.toString(),
     name: item.name,
-    subtitle: item.description || `Python AST · ${run?.status === "done" ? "Analyzed" : run?.status || "Pending"}`,
+    subtitle:
+      item.description ||
+      item.repo_url ||
+      `Python AST · ${run?.status === "done" ? "Analyzed" : run?.status || "Pending"}`,
+    repoUrl: item.repo_url ?? undefined,
     modules,
     edges,
     cycles,

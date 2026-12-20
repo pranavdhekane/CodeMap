@@ -26,8 +26,19 @@ from starlette.concurrency import run_in_threadpool
 from ..core import analyzers  # noqa: F401  (imports every algorithm so they register)
 from ..core import engine
 from ..core.engine import db
+from ..core.engine.registry import get_algorithm
+from ..core.engine.validation import validate_project_path
 from .auth import bearer_token, current_user
 from .config import is_local_mode
+from .ingestion import (
+    check_directory_size,
+    clone_public_repo,
+    ensure_public_host,
+    parse_git_source,
+    read_git_commit_hash,
+    remove_tree_force,
+    resolve_local_folder,
+)
 
 router = APIRouter(prefix="/api")
 db.init_db()
@@ -37,6 +48,20 @@ class ProjectRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     repo_url: str | None = None
+
+
+class GitProjectRequest(BaseModel):
+    repo: str = Field(min_length=1, max_length=500)
+    name: str | None = Field(default=None, max_length=200)
+    description: str | None = None
+    algorithm: str = "basic_algo_1"
+
+
+class LocalProjectRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
+    name: str | None = Field(default=None, max_length=200)
+    description: str | None = None
+    algorithm: str = "basic_algo_1"
 
 
 class AnalyzeRequest(BaseModel):
@@ -170,6 +195,122 @@ async def upload_project_zip(
     if project is None:
         raise HTTPException(status_code=500, detail="Failed to retrieve created project")
     return project
+
+
+def _create_and_run_project(
+    name: str,
+    description: str | None,
+    repo_url: str | None,
+    algorithm: str,
+    project_path: str,
+    commit_hash: str | None = None,
+) -> dict[str, Any]:
+    """Validate, create a project record, run analysis synchronously, and roll back on failure."""
+    try:
+        get_algorithm(algorithm)
+    except KeyError as err:
+        raise HTTPException(status_code=404, detail=f"Unknown algorithm: {algorithm}") from err
+
+    try:
+        validated_path = validate_project_path(project_path)
+    except engine.ValidationError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+    project_id = db.create_project(name, description, repo_url)
+    try:
+        run_id = engine.run_now(
+            algorithm, project_id, {"project_path": validated_path}, commit_hash=commit_hash
+        )
+    except engine.ValidationError as err:
+        db.delete_project(project_id)
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    except Exception as err:
+        db.delete_project(project_id)
+        raise HTTPException(status_code=422, detail=f"Analysis failed: {err}") from err
+
+    run = db.get_run(run_id)
+    if run is None or run.get("status") == "failed":
+        db.delete_project(project_id)
+        raise HTTPException(status_code=422, detail="Analysis failed for the provided project.")
+
+    project = db.get_project(project_id)
+    if project is None:
+        raise HTTPException(status_code=500, detail="Failed to retrieve created project")
+    return project
+
+
+@router.post("/projects/git", status_code=201)
+def create_project_from_git(body: GitProjectRequest, user: User) -> dict[str, Any]:
+    """Shallow-clone a public git repository, analyze it, and delete the temporary checkout."""
+    try:
+        get_algorithm(body.algorithm)
+    except KeyError as err:
+        raise HTTPException(status_code=404, detail=f"Unknown algorithm: {body.algorithm}") from err
+
+    try:
+        source = parse_git_source(body.repo)
+        ensure_public_host(source.hostname)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
+
+    proj_name = body.name.strip() if body.name and body.name.strip() else source.default_name
+    temp_dir = tempfile.mkdtemp(prefix="codemap_git_")
+    clone_dir = os.path.join(temp_dir, "repo")
+    try:
+        try:
+            commit_hash = clone_public_repo(source, clone_dir)
+        except TimeoutError as err:
+            raise HTTPException(status_code=504, detail=str(err)) from err
+        except RuntimeError as err:
+            raise HTTPException(status_code=503, detail=str(err)) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+
+        try:
+            check_directory_size(clone_dir)
+        except engine.ValidationError as err:
+            raise HTTPException(status_code=422, detail=str(err)) from err
+
+        return _create_and_run_project(
+            name=proj_name,
+            description=body.description,
+            repo_url=source.repo_url,
+            algorithm=body.algorithm,
+            project_path=clone_dir,
+            commit_hash=commit_hash,
+        )
+    finally:
+        remove_tree_force(temp_dir)
+
+
+@router.post("/projects/local", status_code=201)
+def create_project_from_local(body: LocalProjectRequest, user: User) -> dict[str, Any]:
+    """Analyze a local directory directly (local mode only)."""
+    if not is_local_mode():
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Local folder paths are only available in local mode. "
+                "Upload a folder or ZIP archive instead."
+            ),
+        )
+
+    try:
+        full_path, default_name = resolve_local_folder(body.path)
+    except engine.ValidationError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+    proj_name = body.name.strip() if body.name and body.name.strip() else default_name
+    commit_hash = read_git_commit_hash(full_path)
+
+    return _create_and_run_project(
+        name=proj_name,
+        description=body.description,
+        repo_url=None,
+        algorithm=body.algorithm,
+        project_path=full_path,
+        commit_hash=commit_hash,
+    )
 
 
 @router.post("/projects/seed-demo", status_code=201)
