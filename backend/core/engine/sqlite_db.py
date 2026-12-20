@@ -6,9 +6,13 @@ finding, finding_symbol.
 
 import os
 import sqlite3
+import sys
 from datetime import datetime, timezone
 
-DEFAULT_DB = os.path.join(os.path.dirname(__file__), "..", "..", "codemap.db")
+if getattr(sys, "frozen", False):
+    DEFAULT_DB = os.path.join(os.path.dirname(sys.executable), "codemap.db")
+else:
+    DEFAULT_DB = os.path.join(os.path.dirname(__file__), "..", "..", "codemap.db")
 
 
 def _db_path() -> str:

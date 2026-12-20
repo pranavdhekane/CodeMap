@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { Eye, EyeOff } from "lucide-react"
 import { Logo } from "@/components/Logo"
+import { AstrolabeCycle } from "@/components/Illustrations"
 import { loginContent } from "@/config/content/login"
 import { ThemeToggle } from "@/components/ThemeToggle"
 import { Button } from "@workspace/ui/components/button"
@@ -59,181 +60,211 @@ export function LoginPage({
   const activeContent = isRegister ? loginContent.register : loginContent.signIn
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper text-ink">
-      <header className="border-b border-hairline bg-surface-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 md:px-8">
+    <div className="grid min-h-screen grid-cols-1 bg-paper text-ink lg:grid-cols-12">
+      {/* Left: Crisp Form */}
+      <div className="flex flex-col lg:col-span-6">
+        <header className="flex h-16 items-center justify-between border-b border-hairline px-5 md:px-10">
           <button
             type="button"
             onClick={onNavigateLanding}
             aria-label="CodeMap home"
+            className="cursor-pointer"
           >
             <Logo />
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={onNavigateLanding}>
-              {loginContent.backToLanding}
+              Back
             </Button>
             <ThemeToggle />
           </div>
-        </div>
-      </header>
-      <main className="flex flex-1 items-center justify-center px-5 py-10 sm:py-16">
-        <section
-          className="w-full max-w-md rounded-xl border border-hairline bg-surface-white p-6 sm:p-8"
-          aria-labelledby="auth-title"
-        >
-          <h1 id="auth-title" className="text-2xl font-semibold tracking-tight">
-            {isRegister ? "Create your account" : "Welcome back"}
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {activeContent.subtext}
-          </p>
-          {errorMessage && (
-            <p
-              role="alert"
-              className="mt-5 rounded-md border border-destructive/25 bg-danger-soft p-3 text-sm text-destructive"
+        </header>
+
+        <main className="flex flex-1 items-center justify-center px-5 py-12 md:px-10">
+          <section className="w-full max-w-sm" aria-labelledby="auth-title">
+            <h1
+              id="auth-title"
+              className="font-sans text-3xl font-medium tracking-[-0.025em] text-ink"
             >
-              {errorMessage}
+              {isRegister ? (
+                <>
+                  Create your{" "}
+                  <em className="font-accent font-normal text-accent">
+                    account
+                  </em>
+                </>
+              ) : (
+                <>
+                  Welcome{" "}
+                  <em className="font-accent font-normal text-accent">back</em>
+                </>
+              )}
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+              {activeContent.subtext}
             </p>
-          )}
-          {noticeMessage && (
-            <p
-              role="status"
-              className="mt-5 rounded-md border border-accent/25 bg-accent-soft p-3 text-sm text-ink"
-            >
-              {noticeMessage}
-            </p>
-          )}
-          <form className="mt-7 space-y-5" onSubmit={handleSubmit}>
-            {isRegister && (
+
+            {errorMessage && (
+              <p
+                role="alert"
+                className="mt-5 border border-destructive bg-danger-soft p-3 font-mono text-xs text-destructive"
+              >
+                {errorMessage}
+              </p>
+            )}
+            {noticeMessage && (
+              <p
+                role="status"
+                className="mt-5 border border-accent bg-accent-soft p-3 font-mono text-xs text-ink"
+              >
+                {noticeMessage}
+              </p>
+            )}
+
+            <form className="mt-7 space-y-5" onSubmit={handleSubmit}>
+              {isRegister && (
+                <div>
+                  <label
+                    htmlFor="full-name"
+                    className="mb-1.5 block text-xs font-medium text-ink"
+                  >
+                    {loginContent.fields.fullName.label}
+                  </label>
+                  <input
+                    id="full-name"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={fullName}
+                    onChange={(event) => setFullName(event.target.value)}
+                    placeholder={loginContent.fields.fullName.placeholder}
+                    className="w-full font-mono text-xs"
+                    disabled={isLoading}
+                  />
+                </div>
+              )}
+
               <div>
                 <label
-                  htmlFor="full-name"
-                  className="mb-2 block text-sm font-medium"
+                  htmlFor="work-email"
+                  className="mb-1.5 block text-xs font-medium text-ink"
                 >
-                  {loginContent.fields.fullName.label}
+                  {loginContent.fields.workEmail.label}
                 </label>
                 <input
-                  id="full-name"
-                  type="text"
-                  autoComplete="name"
+                  id="work-email"
+                  type="email"
+                  autoComplete="email"
                   required
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  placeholder={loginContent.fields.fullName.placeholder}
-                  className="w-full"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder={loginContent.fields.workEmail.placeholder}
+                  className="w-full font-mono text-xs"
                   disabled={isLoading}
                 />
               </div>
-            )}
-            <div>
-              <label
-                htmlFor="work-email"
-                className="mb-2 block text-sm font-medium"
-              >
-                {loginContent.fields.workEmail.label}
+
+              <div>
+                <label
+                  htmlFor="password"
+                  className="mb-1.5 block text-xs font-medium text-ink"
+                >
+                  {loginContent.fields.password.label}
+                </label>
+                <div className="relative">
+                  <input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={
+                      isRegister ? "new-password" : "current-password"
+                    }
+                    required
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={loginContent.fields.password.placeholder}
+                    className="w-full pr-11 font-mono text-xs"
+                    disabled={isLoading}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center text-muted-foreground hover:text-ink"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword ? (
+                      <EyeOff className="size-4" strokeWidth={1.5} />
+                    ) : (
+                      <Eye className="size-4" strokeWidth={1.5} />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={rememberDaemon}
+                  onChange={(event) => setRememberDaemon(event.target.checked)}
+                  className="size-3.5"
+                  disabled={isLoading}
+                />
+                {loginContent.fields.rememberDaemon}
               </label>
-              <input
-                id="work-email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder={loginContent.fields.workEmail.placeholder}
+
+              <Button
+                type="submit"
+                size="lg"
                 className="w-full"
                 disabled={isLoading}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="password"
-                className="mb-2 block text-sm font-medium"
               >
-                {loginContent.fields.password.label}
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete={
-                    isRegister ? "new-password" : "current-password"
-                  }
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={loginContent.fields.password.placeholder}
-                  className="w-full pr-12"
-                  disabled={isLoading}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted-foreground hover:text-ink"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                >
-                  {showPassword ? (
-                    <EyeOff className="size-4" />
-                  ) : (
-                    <Eye className="size-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={rememberDaemon}
-                onChange={(event) => setRememberDaemon(event.target.checked)}
-                className="size-4"
-                disabled={isLoading}
-              />
-              {loginContent.fields.rememberDaemon}
-            </label>
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full"
-              disabled={isLoading}
-            >
-              {isLoading
-                ? loginContent.loadingStatus
-                : activeContent.submitLabel}
-            </Button>
-          </form>
-          <button
-            type="button"
-            disabled={isLoading}
-            onClick={() => {
-              setIsRegister(!isRegister)
-              setErrorMessage(null)
-              setNoticeMessage(null)
-            }}
-            className="mt-5 w-full text-center text-sm font-medium text-accent hover:underline"
-          >
-            {isRegister
-              ? loginContent.modeSwitch.toSignIn
-              : loginContent.modeSwitch.toRegister}
-          </button>
-          <div className="mt-7 border-t border-hairline pt-5 text-sm text-muted-foreground">
-            <p className="font-medium text-ink">Prefer to work offline?</p>
-            <p className="mt-1">
-              Run CodeMap locally without an account or internet connection.
-            </p>
+                {isLoading
+                  ? loginContent.loadingStatus
+                  : activeContent.submitLabel}
+              </Button>
+            </form>
+
             <button
               type="button"
-              onClick={onNavigateLanding}
-              className="mt-2 font-medium text-accent hover:underline"
+              disabled={isLoading}
+              onClick={() => {
+                setIsRegister(!isRegister)
+                setErrorMessage(null)
+                setNoticeMessage(null)
+              }}
+              className="mt-5 w-full cursor-pointer text-center font-mono text-xs text-muted-foreground underline-offset-4 hover:text-accent hover:underline"
             >
-              Learn about local mode →
+              {isRegister
+                ? loginContent.modeSwitch.toSignIn
+                : loginContent.modeSwitch.toRegister}
             </button>
-          </div>
-        </section>
-      </main>
-      <footer className="pb-6 text-center text-xs text-muted-foreground">
-        Team CoCreate · MES IMCC
-      </footer>
+          </section>
+        </main>
+
+        <footer className="px-5 pb-6 font-mono text-[11px] text-muted-foreground md:px-10">
+          Team CoCreate · MES IMCC
+        </footer>
+      </div>
+
+      {/* Right: Matte Charcoal Line-Art Panel */}
+      <aside className="hidden flex-col justify-between bg-canvas-bg p-10 text-canvas-ink lg:col-span-6 lg:flex">
+        <div className="flex items-center justify-between">
+          <Logo inverted />
+          <span className="font-mono text-[11px] tracking-[0.12em] text-canvas-muted uppercase">
+            STATIC AST
+          </span>
+        </div>
+
+        <AstrolabeCycle className="mx-auto my-auto h-auto w-full max-w-md" />
+
+        <div className="flex items-center justify-between border-t border-canvas-hairline pt-5 font-mono text-[11px] text-canvas-muted">
+          <span className="inline-flex items-center gap-2">
+            <span className="size-1.5 rounded-full bg-canvas-accent" />
+            code is never executed
+          </span>
+          <span>PYTHON</span>
+        </div>
+      </aside>
     </div>
   )
 }

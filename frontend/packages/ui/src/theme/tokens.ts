@@ -3,6 +3,7 @@ export const colors = {
   ink: "var(--editorial-ink)",
   hairline: "var(--editorial-hairline)",
   accent: "var(--editorial-accent)",
+  gold: "var(--editorial-accent)",
   success: "var(--status-success)",
   ivory: "var(--editorial-ivory)",
 
@@ -13,13 +14,13 @@ export const colors = {
   buttonHover: "var(--primary-hover)",
   rowHover: "var(--surface-hover)",
 
-  // Theme-aware graph and panel surfaces
-  darkSurface: "var(--surface)",
-  darkSurfaceElevated: "var(--surface-muted)",
-  darkSurfacePanel: "var(--surface-subtle)",
-  darkHairline: "var(--editorial-hairline)",
-  darkMuted: "var(--muted-foreground)",
-  darkSubtle: "var(--muted-foreground)",
+  // Dedicated dark technical graph and panel surfaces
+  darkSurface: "var(--canvas-bg)",
+  darkSurfaceElevated: "var(--canvas-panel)",
+  darkSurfacePanel: "var(--canvas-panel)",
+  darkHairline: "var(--canvas-hairline)",
+  darkMuted: "var(--canvas-muted)",
+  darkSubtle: "var(--canvas-muted)",
 
   // Status & Accents
   error: "var(--destructive)",
@@ -28,7 +29,8 @@ export const colors = {
 
 export const fonts = {
   sans: "var(--font-sans)",
-  mono: "var(--font-mono)",
+  serif: "var(--font-serif)",
+  mono: "var(--font-sans)",
 } as const
 
 export const typography = {
@@ -139,8 +141,8 @@ export const spacing = {
 
 export const radius = {
   none: "0px",
-  sm: "6px",
-  interactive: "8px",
+  sm: "0px",
+  interactive: "0px",
   full: "9999px",
 } as const
 

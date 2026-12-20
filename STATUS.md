@@ -1,12 +1,16 @@
 # CodeMap: Status
 
-Last updated: 11 Dec 2026
+Last updated: 20 Dec 2026
 Current week: **Week 1 (setup)**
 
 Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Done
 
+- [x] Single-process local mode & Windows exe packaging: `run.bat` builds the UI and runs FastAPI on one port (`127.0.0.1:8000`) with live logs respecting `.env`, `scripts/run_local.py` forces `RUN_LOCAL=true` and auto-opens the browser (saving `codemap.db` beside the frozen exe), and `scripts/build_exe.bat` + `.github/workflows/release-exe.yml` build `dist/CodeMap.exe` and publish versioned GitHub Releases.
+- [x] Docs page & mode-specific Home copy: added `#docs` / `/docs` (`DocsPage.tsx`) pulling latest and previous `CodeMap.exe` builds from public GitHub Releases (with update instructions and newer-version notice in local exe mode), moved FastAPI Swagger UI to `/api/docs`, added local ↔ cloud links (`https://codemap-cloud.vercel.app`) and the GitHub footer link, fixed signed-in logo navigation to Home, simplified the signed-out Navbar, portaled modals, and added a custom delete confirmation modal.
+- [x] Git & local folder project ingestion: added `POST /api/projects/git` (public HTTPS URLs, GitHub branch URLs, and `owner/repo` shorthand with SSRF checks, shallow clone, commit SHA capture, and temp cleanup) and `POST /api/projects/local` (local mode only), plus client-side Python folder packaging via browser folder picker in both modes.
+- [x] Clean editorial UI refinement: restored warm paper/ink/hairline palette, royal violet accent, antique gold status pips, offline Geist/Newsreader/JetBrains Mono fonts, split sign-in panel, interactive hero graph, dark inverted CTA band, and dark dot-grid analysis graph chamber while keeping only implemented features.
 - [x] UI normalization: system fonts, neutral and blue design tokens, consistent controls and panels, theme-aware analysis views, simplified landing/authentication pages, and removal of decorative animations and developer tweaks.
 
 - [x] Scope proposal written and submitted (5 Oct 2026)
@@ -62,6 +66,8 @@ Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Changelog
 
+- 20 Dec 2026: unified local run on one port (`run.bat` builds the UI and runs `uvicorn --reload` on `127.0.0.1:8000` respecting `.env`), added `scripts/run_local.py`, Windows `.exe` builder (`scripts/build_exe.bat`), GitHub Releases workflow (`.github/workflows/release-exe.yml`), end-user Docs page (`#docs` / `/docs`, Swagger moved to `/api/docs`), custom delete/portaled modals, and mode-specific Home copy.
+- 20 Dec 2026: added public Git repo URL / `owner/repo` and local folder ingestion (direct path in local mode + browser folder picker in both modes), plus refined the UI to a clean editorial aesthetic using offline Geist/Newsreader/JetBrains Mono fonts without clutter.
 - 11 Dec 2026: normalized all app pages with system typography, semantic colors, consistent light/dark surfaces, and simpler upload feedback.
 
 - 11 Oct 2026: planning docs created.

@@ -1,4 +1,4 @@
-export type PageId = "landing" | "login" | "dashboard" | "analysis"
+export type PageId = "landing" | "docs" | "login" | "dashboard" | "analysis"
 
 export interface PageRouteConfig {
   id: PageId
@@ -44,13 +44,20 @@ export const PAGE_ROUTES: Record<PageId, PageRouteConfig> = {
       "#features",
       "#features-list",
       "#modes",
-      "#docs",
       "#analyze",
       "#privacy-bar",
     ],
     requiresAuth: false,
     availability: "both",
     defaultHash: "#hero",
+  },
+  docs: {
+    id: "docs",
+    title: "CodeMap — Docs & Downloads",
+    hashes: ["#docs", "#/docs", "#downloads", "#/downloads"],
+    requiresAuth: false,
+    availability: "both",
+    defaultHash: "#docs",
   },
   login: {
     id: "login",

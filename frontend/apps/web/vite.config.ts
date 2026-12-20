@@ -7,7 +7,14 @@ import { defineConfig, loadEnv } from "vite"
 export default defineConfig(({ command, mode }) => {
   const rootDir = resolve(import.meta.dirname, "../../..")
   const frontendDir = resolve(import.meta.dirname, "../..")
-  const envPrefixes = ["RUN_LOCAL", "VITE_", "CODEMAP_", "BACKEND_URL"]
+  const envPrefixes = [
+    "RUN_LOCAL",
+    "VITE_",
+    "CODEMAP_",
+    "BACKEND_URL",
+    "APP_VERSION",
+    "WEB_APP_URL",
+  ]
 
   // Load environment variables from repo root, frontend/, and apps/web (most specific wins)
   const rootEnv = loadEnv(mode, rootDir, envPrefixes)
@@ -26,6 +33,14 @@ export default defineConfig(({ command, mode }) => {
     ?.trim()
     .replace(/\/+$/, "")
   const apiUrl = env.VITE_API_URL?.trim()
+  const appVersion = (env.APP_VERSION || env.VITE_APP_VERSION || "dev").trim()
+  const webAppUrl = (
+    env.WEB_APP_URL ||
+    env.VITE_WEB_APP_URL ||
+    "https://codemap-cloud.vercel.app"
+  )
+    .trim()
+    .replace(/\/+$/, "")
 
   if (
     command === "serve" &&
@@ -42,6 +57,8 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), tailwindcss()],
     define: {
       __RUN_LOCAL__: JSON.stringify(isLocal),
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __WEB_APP_URL__: JSON.stringify(webAppUrl),
       "import.meta.env.RUN_LOCAL": JSON.stringify(isLocal ? "true" : "false"),
       "import.meta.env.VITE_CODEMAP_MODE": JSON.stringify(
         isLocal ? "local" : "cloud"

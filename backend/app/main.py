@@ -1,9 +1,12 @@
 """CodeMap FastAPI application."""
 
+from pathlib import Path
+import sys
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from .auth import (
     Credentials,
@@ -16,7 +19,12 @@ from .auth import (
 from .analysis import router as analysis_router
 from .config import allowed_origins, is_local_mode
 
-app = FastAPI(title="CodeMap API")
+app = FastAPI(
+    title="CodeMap API",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),
@@ -118,3 +126,28 @@ def logout(token: Annotated[str, Depends(bearer_token)]) -> Response:
 def me(user: Annotated[dict[str, Any], Depends(current_user)]) -> dict[str, Any]:
     """Return the authenticated user."""
     return user
+
+
+def _frontend_dist_dir() -> Path | None:
+    """Return the built frontend directory if bundled or built locally."""
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        candidate = base / "web_dist"
+    else:
+        candidate = Path(__file__).resolve().parents[2] / "frontend" / "apps" / "web" / "dist"
+    return candidate if (candidate / "index.html").is_file() else None
+
+
+_dist_dir = _frontend_dist_dir()
+if _dist_dir is not None:
+    _dist_root = _dist_dir.resolve()
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_frontend(full_path: str) -> FileResponse:
+        """Serve built frontend assets and SPA fallback for non-API routes."""
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        target = (_dist_root / full_path).resolve()
+        if full_path and target.is_relative_to(_dist_root) and target.is_file():
+            return FileResponse(target)
+        return FileResponse(_dist_root / "index.html")

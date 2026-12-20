@@ -47,8 +47,10 @@ codemap/
 │   ├── apps/web/        # the app
 │   ├── packages/ui/     # shared UI package: shadcn components, theme tokens, global CSS
 │   └── stitch_samples/  # design reference only (Stitch prompt + landing/login HTML)
+├── run.bat              # single-port dev launcher (Windows, port 8000)
 ├── scripts/
-│   └── run_local.py     # one-file launcher for local mode
+│   ├── run_local.py     # single-process launcher for local mode & exe
+│   └── build_exe.bat    # builds dist/CodeMap.exe locally
 └── samples/             # small Python projects used for testing
 ```
 
@@ -161,42 +163,44 @@ Commit small and often. One idea per commit. No "wip" or "changes" messages.
 
 ---
 
-## 6. Running the app (Local & Cloud)
+## 6. Running & packaging (Local & Cloud)
 
-- **Offline local mode** (no Supabase required): create `.env` at the repo root and set `RUN_LOCAL=true`.
+- **Local run (single port, Windows):** run `run.bat`. It builds `frontend/apps/web/dist` (with same-origin `/api`) and runs FastAPI (`uvicorn --reload` on `http://127.0.0.1:8000`) in one visible terminal with logs, respecting `.env`'s `RUN_LOCAL`.
+- **Offline local mode (auto-browser):** run `.venv\Scripts\python.exe scripts\run_local.py`. It forces `RUN_LOCAL=true`, serves both `/api/*` and the built `frontend/apps/web/dist` on `127.0.0.1` (default port `8000`), and opens your browser. Close the terminal window (or press `Ctrl+C`) to stop.
+- **Standalone `CodeMap.exe` (Windows):**
+  ```bat
+  set APP_VERSION=v0.1.0
+  scripts\build_exe.bat
+  ```
+  Outputs `dist\CodeMap.exe` (with `codemap.db` saved beside the exe). No `.env` files or Supabase keys are bundled into the executable.
+- **Publishing versions:** create a release with a `v*` tag on GitHub (or run `git tag v0.1.0 && git push origin v0.1.0`). `.github/workflows/release-exe.yml` builds `CodeMap.exe` with the tag baked in as `APP_VERSION` and attaches it to that GitHub Release. The website's Docs page lists the latest and previous versions directly from GitHub Releases (no binary stored in git or Vercel).
+- **Links & cross-references:** local mode links to the hosted web app via `WEB_APP_URL` (defaults to `https://codemap-cloud.vercel.app`), and the footer links to `https://github.com/pranavdhekane/CodeMap`.
+- **Docs & API schema:** the app's `#docs` (and `/docs` locally) serves the end-user Docs & Download page. FastAPI's interactive Swagger UI lives at `/api/docs` (`/api/redoc`, `/api/openapi.json`).
 - **Cloud mode** (Supabase Auth and shared project history via FastAPI):
   1. Keep `RUN_LOCAL=false` in `.env` (or omit it).
   2. In Supabase, open **Project Settings -> API** and copy the project URL, publishable key, and service role key.
   3. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_KEY` in `backend/.env`. Keep the service role key on the backend only. Every backend serving the same accounts must use the same Supabase project. Cloud mode requires shared storage; it does not fall back to a machine's SQLite database when the service key is missing.
   4. In Supabase **Authentication -> Providers -> Email**, keep email/password enabled. For quick local testing, either disable email confirmation or confirm the new account from the email Supabase sends.
 
-### Start the backend (Terminal 1, from the repository root)
+### Manual run (macOS / Linux or without `run.bat`)
 
-**Windows (PowerShell):**
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r backend/requirements.txt
-uvicorn backend.app.main:app --reload
-```
-
-**macOS / Linux:**
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements.txt
-uvicorn backend.app.main:app --reload
-```
-
-### Start the frontend (Terminal 2, from the repository root)
+Build the frontend once with same-origin `/api`, then start FastAPI from the repo root:
 
 ```bash
 cd frontend
 npm install
-npm run dev --workspace web
+VITE_API_URL=/api npm run build --workspace web
+cd ..
+
+python -m venv .venv
+source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
+pip install -r backend/requirements.txt
+uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open `http://localhost:5173`. In cloud mode, create an account and sign in (the frontend stores the session in `localStorage` when remember is checked, or `sessionStorage` otherwise, and the API validates protected requests against Supabase's `/auth/v1/user` endpoint). In local mode, it signs in locally without Supabase.
+Open `http://127.0.0.1:8000`. In cloud mode, create an account and sign in (the frontend stores the session in `localStorage` when remember is checked, or `sessionStorage` otherwise, and the API validates protected requests against Supabase's `/auth/v1/user` endpoint). In local mode, it works offline without Supabase.
+
+*(If you want frontend hot reload during UI work, run `npm run dev --workspace web` in `frontend/` on `http://localhost:5173` alongside `uvicorn` on `127.0.0.1:8000`.)*
 
 Cloud projects and analyses belong to the authenticated user's ID. Existing rows with a null `user_id` have no recorded owner and are excluded from account history; only assign them to an account when their original ownership is known.
 
@@ -218,7 +222,7 @@ Copy `backend/core/analyzers/file_stats.py`, give the class a new `name`, and im
 
 ```bash
 pip install -r backend/requirements-dev.txt
-python -m pytest backend/tests          # from the repo root
+RUN_LOCAL=true python -m unittest discover -s backend/tests   # PowerShell: $env:RUN_LOCAL="true"; python -m unittest discover -s backend/tests
 ```
 
 Start the API from the repo root with `uvicorn backend.app.main:app --reload`. The engine uses package-relative imports (`from ..engine import ...`) so this works; do not import `core.*` directly.

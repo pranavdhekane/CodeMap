@@ -1,4 +1,6 @@
 declare const __RUN_LOCAL__: boolean | undefined
+declare const __APP_VERSION__: string | undefined
+declare const __WEB_APP_URL__: string | undefined
 
 export type AppMode = "cloud" | "local"
 
@@ -28,3 +30,11 @@ export function isCloudMode(): boolean {
 }
 
 export const APP_MODE: AppMode = isLocalMode() ? "local" : "cloud"
+
+export const APP_VERSION: string =
+  typeof __APP_VERSION__ !== "undefined" && __APP_VERSION__.trim()
+    ? __APP_VERSION__.trim()
+    : "dev"
+
+export const WEB_APP_URL: string =
+  typeof __WEB_APP_URL__ !== "undefined" ? __WEB_APP_URL__.trim() : ""

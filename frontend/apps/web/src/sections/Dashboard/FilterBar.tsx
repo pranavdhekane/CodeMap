@@ -48,12 +48,11 @@ export function FilterBar({
   }, [])
 
   return (
-    <section className="my-2 flex flex-col items-stretch justify-between gap-4 py-2 md:flex-row md:items-center">
-      {/* Project search */}
-      <div className="relative flex max-w-lg flex-grow items-center gap-3">
+    <section className="my-5 flex flex-col items-stretch justify-between gap-4 md:flex-row md:items-center">
+      <div className="relative flex max-w-sm flex-grow items-center">
         <Search
-          className="absolute left-3 z-10 size-4 text-muted-foreground"
-          strokeWidth={1.5}
+          className="pointer-events-none absolute left-3 z-10 size-3.5 text-muted-foreground"
+          strokeWidth={1.6}
         />
         <input
           type="search"
@@ -61,21 +60,19 @@ export function FilterBar({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={filters.searchPlaceholder}
-          className="w-full py-2 pl-10 font-sans text-sm text-ink placeholder:text-muted-foreground focus:border-accent"
+          className="w-full border-0 border-b border-hairline-strong bg-transparent pl-9 font-mono text-xs text-ink placeholder:text-muted-foreground focus:border-accent"
         />
       </div>
 
-      {/* Scope and Sort Controls */}
-      <div className="relative flex flex-wrap items-center gap-3 md:self-auto">
-        {/* Scope Pills */}
-        <div className="flex items-center rounded-md border border-hairline bg-surface-container-low p-0.5">
+      <div className="relative flex flex-wrap items-center gap-4 md:self-auto">
+        <div className="flex items-center gap-4">
           <button
             type="button"
             onClick={() => onScopeChange("ALL")}
-            className={`cursor-pointer px-3 py-1 font-sans text-sm font-medium tracking-normal transition-colors duration-150 ${
+            className={`cursor-pointer border-b pb-1 font-mono text-[11px] tracking-[0.08em] uppercase transition-colors ${
               activeScope === "ALL"
-                ? "bg-accent-soft text-accent"
-                : "text-muted-foreground hover:text-ink"
+                ? "border-accent font-medium text-ink"
+                : "border-transparent text-muted-foreground hover:text-ink"
             }`}
           >
             {filters.scopeAll} ({countAll})
@@ -83,34 +80,33 @@ export function FilterBar({
           <button
             type="button"
             onClick={() => onScopeChange("MINE")}
-            className={`cursor-pointer px-3 py-1 font-sans text-sm font-medium tracking-normal transition-colors duration-150 ${
+            className={`cursor-pointer border-b pb-1 font-mono text-[11px] tracking-[0.08em] uppercase transition-colors ${
               activeScope === "MINE"
-                ? "bg-accent-soft text-accent"
-                : "text-muted-foreground hover:text-ink"
+                ? "border-accent font-medium text-ink"
+                : "border-transparent text-muted-foreground hover:text-ink"
             }`}
           >
             {filters.scopeMine} ({countMine})
           </button>
         </div>
 
-        {/* Sort Dropdown */}
         <div className="relative" ref={dropdownRef}>
           <button
             type="button"
             onClick={() => setIsDropdownOpen((prev) => !prev)}
-            className="flex cursor-pointer items-center gap-2 rounded-md border border-hairline bg-paper px-3 py-1.5 font-sans text-sm tracking-normal text-ink transition-colors hover:bg-row-hover"
+            className="flex h-9 cursor-pointer items-center gap-2 border border-hairline-strong bg-transparent px-3 font-mono text-[11px] text-ink transition-colors hover:border-ink"
           >
             <span>{currentSortOption.display}</span>
             <ChevronDown
-              className={`size-3 transition-transform duration-150 ${
+              className={`size-3.5 text-muted-foreground transition-transform duration-150 ${
                 isDropdownOpen ? "rotate-180" : ""
               }`}
-              strokeWidth={1.5}
+              strokeWidth={1.6}
             />
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute right-0 z-30 mt-1 w-44 rounded-md border border-hairline bg-paper py-1 font-sans text-sm shadow-sm">
+            <div className="absolute right-0 z-30 mt-1 w-44 border border-ink bg-paper py-1 font-mono text-xs">
               {filters.sortOptions.map((opt) => {
                 const isSelected = opt.id === activeSort
                 return (
@@ -121,11 +117,11 @@ export function FilterBar({
                       onSortChange(opt.id as SortCriteria)
                       setIsDropdownOpen(false)
                     }}
-                    className="flex w-full cursor-pointer items-center justify-between px-3 py-1.5 text-left text-ink transition-colors hover:bg-row-hover"
+                    className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-ink transition-colors hover:bg-row-hover"
                   >
                     <span>{opt.label}</span>
                     {isSelected && (
-                      <Check className="size-3 text-accent" strokeWidth={2} />
+                      <Check className="size-3.5 text-accent" strokeWidth={2} />
                     )}
                   </button>
                 )
