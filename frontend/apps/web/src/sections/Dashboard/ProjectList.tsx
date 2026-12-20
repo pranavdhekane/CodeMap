@@ -19,9 +19,8 @@ export function ProjectList({
   const totalSizeMb = (totalSizeBytes / 1000000).toFixed(2)
 
   return (
-    <div className="mt-4 w-full overflow-hidden rounded-xl border border-hairline bg-surface-white">
-      {/* Table Header (Desktop) */}
-      <div className="hidden grid-cols-12 gap-4 border-b border-hairline px-4 py-2.5 text-left font-sans text-xs font-bold tracking-normal text-muted-foreground md:grid">
+    <div className="mt-2 w-full">
+      <div className="hidden grid-cols-12 gap-4 border-b border-ink px-2 py-3 text-left text-xs font-medium text-muted-foreground md:grid">
         <div className="col-span-4">{tableHeader.repository}</div>
         <div className="col-span-2">{tableHeader.timestamp}</div>
         <div className="col-span-4">{tableHeader.metrics}</div>
@@ -29,7 +28,6 @@ export function ProjectList({
         <div className="col-span-1 text-right">{tableHeader.action}</div>
       </div>
 
-      {/* Project Rows */}
       <div className="divide-y divide-hairline">
         {projects.map((project) => (
           <ProjectRow
@@ -41,22 +39,21 @@ export function ProjectList({
         ))}
       </div>
 
-      {/* Sub-table Status Ticker */}
-      <div className="flex flex-col items-start justify-between gap-2 border-t border-hairline px-4 py-4 font-sans text-xs text-muted-foreground sm:flex-row sm:items-center">
+      <div className="flex flex-col items-start justify-between gap-2 border-t border-hairline px-2 py-4 font-mono text-[11px] text-muted-foreground sm:flex-row sm:items-center">
         <div className="flex items-center gap-2">
-          <span className="size-1.5 bg-accent" />
-          <span className="tracking-normal">{statusTicker.liveEngine}</span>
+          <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
+          <span className="tracking-[0.08em] uppercase">{statusTicker.liveEngine}</span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 tabular-nums">
           <span>
             {statusTicker.totalParsed}{" "}
-            <strong className="font-semibold text-ink">{totalModules}</strong>{" "}
+            <strong className="font-medium text-ink">{totalModules}</strong>{" "}
             {statusTicker.modulesSuffix}
           </span>
-          <span className="text-neutral-300">/</span>
+          <span className="text-hairline-strong">/</span>
           <span>
             {statusTicker.cacheLabel}{" "}
-            <strong className="font-semibold text-ink">{totalSizeMb}</strong> MB
+            <strong className="font-medium text-ink">{totalSizeMb}</strong> MB
           </span>
         </div>
       </div>

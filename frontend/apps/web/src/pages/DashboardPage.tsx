@@ -17,14 +17,19 @@ import {
   deleteProject,
   projectItemToUi,
 } from "@/api/projects"
+import type { PendingImport } from "@/App"
 
 interface DashboardPageProps {
+  pendingImport?: PendingImport | null
+  onClearPendingImport?: () => void
   onNavigateLanding?: () => void
   onNavigateAnalysis?: (projectId: string) => void
   onSignOut?: () => void
 }
 
 export function DashboardPage({
+  pendingImport,
+  onClearPendingImport,
   onNavigateLanding,
   onNavigateAnalysis,
   onSignOut,
@@ -36,8 +41,19 @@ export function DashboardPage({
   const [searchQuery, setSearchQuery] = useState("")
   const [activeScope, setActiveScope] = useState<ScopeFilter>("ALL")
   const [activeSort, setActiveSort] = useState<SortCriteria>("RECENT")
-  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isModalOpen, setIsModalOpen] = useState(() => Boolean(pendingImport))
+  const [modalInitialTab, setModalInitialTab] = useState<
+    "ZIP" | "GIT" | "LOCAL"
+  >(() => pendingImport?.tab ?? "ZIP")
+  const [modalInitialGit, setModalInitialGit] = useState(
+    () => pendingImport?.repo ?? ""
+  )
   const [reloadToken, setReloadToken] = useState(0)
+
+  useEffect(() => {
+    if (!pendingImport) return
+    onClearPendingImport?.()
+  }, [pendingImport, onClearPendingImport])
 
   const loadProjects = () => {
     setIsLoading(true)
@@ -144,15 +160,21 @@ export function DashboardPage({
         onSignOut={onSignOut || onNavigateLanding}
       />
 
-      <main className="mx-auto flex w-full max-w-6xl flex-grow flex-col px-5 py-8 md:px-8 md:py-10">
-        <DashboardHeader onNewProject={() => setIsModalOpen(true)} />
+      <main className="mx-auto flex w-full max-w-6xl flex-grow flex-col px-5 py-8 md:px-8 md:py-12">
+        <DashboardHeader
+          onNewProject={() => {
+            setModalInitialTab("GIT")
+            setModalInitialGit("")
+            setIsModalOpen(true)
+          }}
+        />
 
         {errorMessage && (
-          <div className="mb-6 flex items-center justify-between border border-destructive/25 bg-danger-soft px-4 py-3 text-destructive">
-            <span className="font-sans text-xs">{errorMessage}</span>
+          <div className="mb-6 flex items-center justify-between rounded-[2px] border border-destructive/30 bg-danger-soft px-4 py-3 text-destructive">
+            <span className="font-mono text-xs">{errorMessage}</span>
             <button
               onClick={() => void loadProjects()}
-              className="cursor-pointer border border-destructive/25 bg-surface-white px-2.5 py-1 font-sans text-xs font-bold text-destructive hover:bg-danger-soft"
+              className="cursor-pointer rounded-[2px] border border-destructive/30 bg-surface-white px-2.5 py-1 font-sans text-xs font-medium text-destructive hover:bg-danger-soft"
             >
               Retry
             </button>
@@ -172,8 +194,8 @@ export function DashboardPage({
 
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
-            <div className="mb-4 size-6 animate-spin rounded-full border-2 border-ink border-t-transparent" />
-            <span className="font-sans text-xs tracking-normal text-muted-foreground">
+            <div className="mb-4 size-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+            <span className="font-mono text-xs text-muted-foreground">
               Loading projects…
             </span>
           </div>
@@ -185,7 +207,11 @@ export function DashboardPage({
           />
         ) : errorMessage ? null : (
           <EmptyState
-            onNewProject={() => setIsModalOpen(true)}
+            onNewProject={() => {
+              setModalInitialTab("GIT")
+              setModalInitialGit("")
+              setIsModalOpen(true)
+            }}
             onSeedDemo={handleSeedDemo}
             isSeeding={isSeeding}
           />
@@ -195,6 +221,8 @@ export function DashboardPage({
       {isModalOpen && (
         <UploadModal
           isOpen={isModalOpen}
+          initialTab={modalInitialTab}
+          initialGitInput={modalInitialGit}
           onClose={() => setIsModalOpen(false)}
           onProjectCreated={handleProjectCreated}
         />

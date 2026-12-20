@@ -1,12 +1,14 @@
 # CodeMap: Status
 
-Last updated: 11 Dec 2026
+Last updated: 20 Dec 2026
 Current week: **Week 1 (setup)**
 
 Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Done
 
+- [x] Git & local folder project ingestion: added `POST /api/projects/git` (public HTTPS URLs, GitHub branch URLs, and `owner/repo` shorthand with SSRF checks, shallow clone, commit SHA capture, and temp cleanup) and `POST /api/projects/local` (local mode only), plus client-side Python folder packaging via browser folder picker in both modes.
+- [x] Clean editorial UI refinement: restored warm paper/ink/hairline palette, royal violet accent, antique gold status pips, offline Geist/Newsreader/JetBrains Mono fonts, split sign-in panel, interactive hero graph, dark inverted CTA band, and dark dot-grid analysis graph chamber while keeping only implemented features.
 - [x] UI normalization: system fonts, neutral and blue design tokens, consistent controls and panels, theme-aware analysis views, simplified landing/authentication pages, and removal of decorative animations and developer tweaks.
 
 - [x] Scope proposal written and submitted (5 Oct 2026)
@@ -62,6 +64,7 @@ Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Changelog
 
+- 20 Dec 2026: added public Git repo URL / `owner/repo` and local folder ingestion (direct path in local mode + browser folder picker in both modes), plus refined the UI to a clean editorial aesthetic using offline Geist/Newsreader/JetBrains Mono fonts without clutter.
 - 11 Dec 2026: normalized all app pages with system typography, semantic colors, consistent light/dark surfaces, and simpler upload feedback.
 
 - 11 Oct 2026: planning docs created.

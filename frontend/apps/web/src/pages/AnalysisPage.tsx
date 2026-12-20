@@ -322,22 +322,22 @@ export function AnalysisPage({
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={onNavigateDashboard}
-            className="group flex cursor-pointer items-center gap-2 font-sans text-xs font-bold tracking-normal text-ink hover:text-accent"
+            className="group flex cursor-pointer items-center gap-2 font-mono text-xs text-muted-foreground transition-colors hover:text-ink"
           >
-            <ArrowLeft className="size-3.5 transition-transform" />
-            <span>Back to Workspace</span>
+            <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
+            <span>Back to workspace</span>
           </button>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button
               variant="outline"
               size="sm"
               onClick={handleDeleteProject}
               disabled={!project || isDeleting}
-              className="cursor-pointer gap-2 border border-destructive/25 bg-surface-white px-3 py-1.5 font-sans text-xs font-bold text-destructive hover:border-destructive/25 hover:bg-danger-soft"
+              className="border-destructive/30 text-destructive hover:border-destructive hover:bg-danger-soft"
             >
-              <Trash2 className="size-3.5 text-destructive" />
-              <span>{isDeleting ? "Removing..." : "Remove Project"}</span>
+              <Trash2 className="size-3.5" />
+              <span>{isDeleting ? "Removing…" : "Remove project"}</span>
             </Button>
 
             <Button
@@ -345,7 +345,6 @@ export function AnalysisPage({
               size="sm"
               onClick={handleExportJson}
               disabled={!run}
-              className="cursor-pointer gap-2 border border-hairline bg-surface-white px-3 py-1.5 font-sans text-xs font-bold text-ink hover:bg-row-hover"
             >
               <Download className="size-3.5" />
               <span>Export JSON</span>
@@ -355,13 +354,13 @@ export function AnalysisPage({
 
         {/* Error Notification */}
         {errorMessage && (
-          <div className="mb-8 flex items-start gap-3 border border-destructive/25 bg-danger-soft p-4 text-destructive">
-            <AlertCircle className="size-5 shrink-0 text-destructive" />
+          <div className="mb-8 flex items-start gap-3 rounded-[2px] border border-destructive/30 bg-danger-soft p-4 text-destructive">
+            <AlertCircle className="size-5 shrink-0" strokeWidth={1.6} />
             <div>
-              <h4 className="font-sans text-sm font-bold">
+              <h4 className="font-sans text-sm font-semibold">
                 Failed to load analysis
               </h4>
-              <p className="mt-1 font-sans text-xs">{errorMessage}</p>
+              <p className="mt-1 font-mono text-xs">{errorMessage}</p>
             </div>
           </div>
         )}
@@ -369,8 +368,8 @@ export function AnalysisPage({
         {/* Loading Spinner */}
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-32 text-center">
-            <div className="mb-4 size-8 animate-spin rounded-full border-2 border-ink border-t-transparent" />
-            <span className="font-sans text-xs tracking-normal text-muted-foreground">
+            <div className="mb-4 size-7 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+            <span className="font-mono text-xs text-muted-foreground">
               Loading project analysis…
             </span>
           </div>
@@ -380,104 +379,95 @@ export function AnalysisPage({
             <header className="border-b border-hairline pb-8">
               <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
                 <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2 font-sans text-sm font-bold tracking-normal text-muted-foreground">
-                    <span className="size-1.5 bg-success" />
-                    <span>Project analysis</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
+                    <span>Analysis</span>
                     <span>·</span>
                     <span>Python</span>
                     <span>·</span>
                     <span>{formatRelativeTime(run.scanned_at)}</span>
                   </div>
-                  <h1 className="font-sans text-3xl font-bold tracking-tight text-ink md:text-4xl">
+                  <h1 className="font-serif text-3xl font-medium tracking-[-0.02em] text-ink md:text-[38px]">
                     {project.name}
                   </h1>
-                  <p className="font-sans text-sm text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     {project.description ||
-                      "Explore the files, symbols, and dependencies in your Python project."}
+                      "Files, symbols, findings, and dependencies."}
                   </p>
+                  {project.repo_url &&
+                    project.repo_url.startsWith("https://") && (
+                      <a
+                        href={project.repo_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block border-b border-hairline-strong font-mono text-xs text-muted-foreground transition-colors hover:border-accent hover:text-accent"
+                      >
+                        {project.repo_url.replace(/^https?:\/\//i, "")} ↗
+                      </a>
+                    )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 font-sans text-sm text-muted-foreground">
-                  <span>Commit: {run.commit_hash || "HEAD"}</span>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
+                  <span className="rounded-[2px] border border-hairline bg-surface-container-low px-2 py-1">
+                    commit: {run.commit_hash ? run.commit_hash.slice(0, 7) : "local"}
+                  </span>
                 </div>
               </div>
 
               {/* 5-KPI Metric Bar */}
-              <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-hairline bg-hairline sm:grid-cols-3 lg:grid-cols-5">
-                {/* Metric 1: Scale */}
-                <div className="bg-surface-white p-4">
-                  <span className="font-sans text-xs font-bold tracking-normal text-muted-foreground">
+              <div className="mt-7 grid grid-cols-2 gap-6 border-t border-hairline pt-6 sm:grid-cols-3 lg:grid-cols-5">
+                <div>
+                  <span className="font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase">
                     Files & LOC
                   </span>
-                  <div className="mt-2 font-sans text-2xl font-bold text-ink">
+                  <div className="mt-1.5 font-sans text-2xl font-bold text-ink tabular-nums">
                     {run.files.length}{" "}
-                    <span className="font-sans text-sm font-normal text-muted-foreground">
-                      / {totalLoc.toLocaleString()} lines
+                    <span className="font-mono text-xs font-normal text-muted-foreground">
+                      / {totalLoc.toLocaleString()}
                     </span>
-                  </div>
-                  <div className="mt-1 font-sans text-xs text-muted-foreground">
-                    {run.files.length} python modules
                   </div>
                 </div>
 
-                {/* Metric 2: Symbols */}
-                <div className="bg-surface-white p-4">
-                  <span className="font-sans text-xs font-bold tracking-normal text-muted-foreground">
+                <div>
+                  <span className="font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase">
                     Symbols
                   </span>
-                  <div className="mt-2 font-sans text-2xl font-bold text-ink">
-                    {run.symbols.length}{" "}
-                    <span className="font-sans text-sm font-normal text-muted-foreground">
-                      total
-                    </span>
+                  <div className="mt-1.5 font-sans text-2xl font-bold text-ink tabular-nums">
+                    {run.symbols.length}
                   </div>
-                  <div className="mt-1 font-sans text-xs text-muted-foreground">
-                    {functionCount} funcs · {classCount} classes
+                  <div className="font-mono text-[11px] text-muted-foreground">
+                    {functionCount} fn · {classCount} cls
                   </div>
                 </div>
 
-                {/* Metric 3: Edges */}
-                <div className="bg-surface-white p-4">
-                  <span className="font-sans text-xs font-bold tracking-normal text-muted-foreground">
-                    Dependency Edges
+                <div>
+                  <span className="font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase">
+                    Edges
                   </span>
-                  <div className="mt-2 font-sans text-2xl font-bold text-ink">
+                  <div className="mt-1.5 font-sans text-2xl font-bold text-ink tabular-nums">
                     {run.edges.length}
                   </div>
-                  <div className="mt-1 font-sans text-xs text-muted-foreground">
-                    calls, imports & inheritance
-                  </div>
                 </div>
 
-                {/* Metric 4: Cycles */}
-                <div className="bg-surface-white p-4">
-                  <span className="font-sans text-xs font-bold tracking-normal text-muted-foreground">
-                    Cycles Flagged
+                <div>
+                  <span className="font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase">
+                    Cycles
                   </span>
                   <div
-                    className={`mt-2 font-sans text-2xl font-bold ${
-                      cycleCount > 0 ? "text-destructive" : "text-ink"
+                    className={`mt-1.5 font-sans text-2xl font-bold tabular-nums ${
+                      cycleCount > 0 ? "text-accent" : "text-ink"
                     }`}
                   >
                     {cycleCount}
                   </div>
-                  <div className="mt-1 font-sans text-xs text-muted-foreground">
-                    {cycleCount > 0
-                      ? "Circular import/call paths"
-                      : "No cycles detected"}
-                  </div>
                 </div>
 
-                {/* Metric 5: Findings */}
-                <div className="col-span-2 bg-surface-white p-4 sm:col-span-1">
-                  <span className="font-sans text-xs font-bold tracking-normal text-muted-foreground">
-                    Quality Findings
+                <div className="col-span-2 sm:col-span-1">
+                  <span className="font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase">
+                    Findings
                   </span>
-                  <div className="mt-2 font-sans text-2xl font-bold text-accent">
+                  <div className="mt-1.5 font-sans text-2xl font-bold text-ink tabular-nums">
                     {run.findings.length}
-                  </div>
-                  <div className="mt-1 font-sans text-xs text-muted-foreground">
-                    dead code, unused, missing
                   </div>
                 </div>
               </div>
@@ -485,15 +475,15 @@ export function AnalysisPage({
 
             {/* Navigation Tabs & Search Controls */}
             <div className="mt-6 flex flex-col justify-between gap-4 border-b border-hairline pb-2 sm:flex-row sm:items-center">
-              <div className="flex flex-wrap items-center gap-4 font-sans text-sm font-medium">
+              <div className="flex flex-wrap items-center gap-5 font-sans text-sm font-medium">
                 <button
                   onClick={() => {
                     setActiveTab("graph")
                     setSelectedNodeKey(null)
                   }}
-                  className={`cursor-pointer pb-2.5 transition-colors ${
+                  className={`-mb-[9px] cursor-pointer pb-2.5 transition-colors ${
                     activeTab === "graph"
-                      ? "border-b-2 border-accent text-accent"
+                      ? "border-b-2 border-accent text-ink"
                       : "text-muted-foreground hover:text-ink"
                   }`}
                 >
@@ -501,9 +491,9 @@ export function AnalysisPage({
                 </button>
                 <button
                   onClick={() => setActiveTab("findings")}
-                  className={`cursor-pointer pb-2.5 transition-colors ${
+                  className={`-mb-[9px] cursor-pointer pb-2.5 transition-colors ${
                     activeTab === "findings"
-                      ? "border-b-2 border-accent text-accent"
+                      ? "border-b-2 border-accent text-ink"
                       : "text-muted-foreground hover:text-ink"
                   }`}
                 >
@@ -511,9 +501,9 @@ export function AnalysisPage({
                 </button>
                 <button
                   onClick={() => setActiveTab("modules")}
-                  className={`cursor-pointer pb-2.5 transition-colors ${
+                  className={`-mb-[9px] cursor-pointer pb-2.5 transition-colors ${
                     activeTab === "modules"
-                      ? "border-b-2 border-accent text-accent"
+                      ? "border-b-2 border-accent text-ink"
                       : "text-muted-foreground hover:text-ink"
                   }`}
                 >
@@ -521,9 +511,9 @@ export function AnalysisPage({
                 </button>
                 <button
                   onClick={() => setActiveTab("symbols")}
-                  className={`cursor-pointer pb-2.5 transition-colors ${
+                  className={`-mb-[9px] cursor-pointer pb-2.5 transition-colors ${
                     activeTab === "symbols"
-                      ? "border-b-2 border-accent text-accent"
+                      ? "border-b-2 border-accent text-ink"
                       : "text-muted-foreground hover:text-ink"
                   }`}
                 >
@@ -533,61 +523,61 @@ export function AnalysisPage({
 
               {/* Search Bar */}
               <div className="relative flex min-w-[240px] items-center">
-                <Search className="absolute left-3 z-10 size-4 text-muted-foreground" />
+                <Search className="pointer-events-none absolute left-3 z-10 size-4 text-muted-foreground" />
                 <input
                   type="search"
                   aria-label="Filter analysis results"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter symbols, files, issues..."
-                  className="w-full py-2 pr-3 pl-10 font-sans text-xs text-ink placeholder:text-muted-foreground focus:border-accent"
+                  placeholder="Filter symbols, files, issues…"
+                  className="w-full py-1.5 pr-3 pl-9 font-sans text-xs text-ink placeholder:text-muted-foreground"
                 />
               </div>
             </div>
 
-            {/* Tab 1: Overview & Graph Chamber */}
+            {/* Tab 1: Overview & Inverted Technical Graph Chamber */}
             {activeTab === "graph" && (
-              <div className="mt-6 flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface-white text-ink">
+              <div className="mt-6 flex flex-col overflow-hidden bg-canvas-bg text-canvas-ink">
                 {/* Chamber Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-2.5 font-sans text-xs">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-xs text-muted-foreground">View:</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-canvas-hairline bg-canvas-panel px-4 py-2.5 font-mono text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-canvas-muted">view:</span>
                     <button
                       onClick={() => {
                         setGraphMode("import")
                         setSelectedNodeKey(null)
                       }}
-                      className={`cursor-pointer px-2.5 py-1 ${
+                      className={`cursor-pointer rounded-[2px] border px-2.5 py-1 transition-colors ${
                         graphMode === "import"
-                          ? "bg-accent-soft font-bold text-ink"
-                          : "text-muted-foreground hover:text-ink"
+                          ? "border-canvas-accent/60 bg-canvas-accent/15 text-canvas-ink"
+                          : "border-transparent text-canvas-muted hover:text-canvas-ink"
                       }`}
                     >
-                      Import Graph
+                      Import graph
                     </button>
                     <button
                       onClick={() => {
                         setGraphMode("call")
                         setSelectedNodeKey(null)
                       }}
-                      className={`cursor-pointer px-2.5 py-1 ${
+                      className={`cursor-pointer rounded-[2px] border px-2.5 py-1 transition-colors ${
                         graphMode === "call"
-                          ? "bg-accent-soft font-bold text-ink"
-                          : "text-muted-foreground hover:text-ink"
+                          ? "border-canvas-accent/60 bg-canvas-accent/15 text-canvas-ink"
+                          : "border-transparent text-canvas-muted hover:text-canvas-ink"
                       }`}
                     >
-                      Call Graph
+                      Call graph
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-3 text-muted-foreground">
+                  <div className="flex items-center gap-4 text-canvas-muted tabular-nums">
                     <span>
                       {graphNodesAndEdges.nodes.length} nodes ·{" "}
                       {graphNodesAndEdges.edges.length} edges
                     </span>
-
-                    <span className="text-xs text-success">
-                      Static analysis
+                    <span className="inline-flex items-center gap-1.5 text-canvas-gold">
+                      <span className="size-1.5 bg-canvas-gold" />
+                      static AST
                     </span>
                   </div>
                 </div>
@@ -595,9 +585,9 @@ export function AnalysisPage({
                 {/* Graph View & Inspector Split */}
                 <div className="grid min-h-[520px] grid-cols-1 lg:grid-cols-12">
                   {/* Interactive SVG Canvas */}
-                  <div className="relative flex items-center justify-center overflow-hidden bg-surface-white p-4 lg:col-span-8">
+                  <div className="bg-canvas-grid relative flex items-center justify-center overflow-hidden bg-canvas-bg p-4 lg:col-span-8">
                     {graphNodesAndEdges.nodes.length === 0 ? (
-                      <div className="z-10 font-sans text-xs text-muted-foreground">
+                      <div className="z-10 font-mono text-xs text-canvas-muted">
                         No graph nodes available for this view.
                       </div>
                     ) : (
@@ -617,8 +607,8 @@ export function AnalysisPage({
                           >
                             <path
                               d="M 0 0 L 10 5 L 0 10 z"
-                              fill="var(--editorial-accent)"
-                              opacity="0.6"
+                              fill="var(--canvas-accent)"
+                              opacity="0.75"
                             />
                           </marker>
                         </defs>
@@ -639,15 +629,17 @@ export function AnalysisPage({
                               y2={e.target.y}
                               stroke={
                                 isConnected
-                                  ? "var(--editorial-accent)"
-                                  : "var(--editorial-hairline)"
+                                  ? "var(--canvas-accent)"
+                                  : "var(--canvas-hairline)"
                               }
-                              strokeWidth={isConnected ? 2 : 1.2}
+                              strokeWidth={isConnected ? 2 : 1.25}
                               strokeDasharray={
                                 e.kind === "inherits" ? "4 3" : undefined
                               }
                               markerEnd="url(#arrow)"
-                              opacity={isConnected ? 1 : 0.85}
+                              opacity={
+                                selectedNodeKey ? (isConnected ? 1 : 0.25) : 0.85
+                              }
                             />
                           )
                         })}
@@ -673,19 +665,19 @@ export function AnalysisPage({
                               }}
                               transform={`translate(${node.x}, ${node.y})`}
                               onClick={() => setSelectedNodeKey(node.id)}
-                              className="cursor-pointer transition-transform duration-150"
+                              className="cursor-pointer outline-none"
                             >
                               <circle
-                                r={isSelected ? 10 : 7}
+                                r={isSelected ? 9 : 6}
                                 fill={
                                   isSelected
-                                    ? "var(--editorial-accent)"
-                                    : "var(--muted-foreground)"
+                                    ? "var(--canvas-accent)"
+                                    : "var(--canvas-gold)"
                                 }
                                 stroke={
                                   isSelected
-                                    ? "var(--editorial-ink)"
-                                    : "var(--surface)"
+                                    ? "var(--canvas-ink)"
+                                    : "var(--canvas-bg)"
                                 }
                                 strokeWidth={2}
                               />
@@ -694,12 +686,12 @@ export function AnalysisPage({
                                 y={4}
                                 fill={
                                   isSelected
-                                    ? "var(--editorial-ink)"
-                                    : "var(--muted-foreground)"
+                                    ? "var(--canvas-ink)"
+                                    : "var(--canvas-muted)"
                                 }
                                 fontSize="12"
-                                fontFamily="var(--font-sans)"
-                                fontWeight={isSelected ? "bold" : "normal"}
+                                fontFamily="var(--font-mono)"
+                                fontWeight={isSelected ? "500" : "400"}
                               >
                                 {node.label}
                               </text>
@@ -711,15 +703,15 @@ export function AnalysisPage({
                   </div>
 
                   {/* Inspector Sidebar */}
-                  <div className="flex flex-col border-t border-hairline bg-surface-container-low p-5 font-sans text-xs lg:col-span-4 lg:border-t-0 lg:border-l">
-                    <div className="mb-4 flex items-center justify-between border-b border-hairline pb-2">
-                      <span className="text-xs font-bold tracking-normal text-muted-foreground">
-                        Node details
+                  <div className="flex flex-col border-t border-canvas-hairline bg-canvas-panel p-5 font-sans text-xs text-canvas-ink lg:col-span-4 lg:border-t-0 lg:border-l">
+                    <div className="mb-4 flex items-center justify-between border-b border-canvas-hairline pb-2.5">
+                      <span className="font-mono text-xs text-canvas-muted">
+                        node inspector
                       </span>
                       {selectedNodeKey && (
                         <button
                           onClick={() => setSelectedNodeKey(null)}
-                          className="cursor-pointer text-xs text-muted-foreground hover:text-ink"
+                          className="cursor-pointer font-mono text-xs text-canvas-muted hover:text-canvas-ink"
                         >
                           Clear
                         </button>
@@ -729,26 +721,26 @@ export function AnalysisPage({
                     {selectedNodeSymbol ? (
                       <div className="space-y-4">
                         <div>
-                          <span className="text-xs text-muted-foreground">
-                            Identifier
+                          <span className="font-mono text-xs text-canvas-muted">
+                            identifier
                           </span>
-                          <h4 className="text-sm font-bold break-all text-ink">
+                          <h4 className="mt-0.5 font-mono text-sm font-medium break-all text-canvas-ink">
                             {selectedNodeSymbol.name}
                           </h4>
-                          <p className="mt-0.5 text-xs break-all text-muted-foreground">
+                          <p className="mt-0.5 font-mono text-xs break-all text-canvas-muted">
                             {selectedNodeSymbol.stable_key}
                           </p>
                         </div>
 
                         <div>
-                          <span className="text-xs text-muted-foreground">
-                            Kind and file
+                          <span className="font-mono text-xs text-canvas-muted">
+                            kind & file
                           </span>
-                          <div className="mt-1 flex items-center gap-2">
-                            <span className="border border-hairline bg-surface-container px-1.5 py-0.5 text-xs font-bold text-success">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <span className="rounded-[2px] border border-canvas-gold/40 bg-canvas-gold/10 px-1.5 py-0.5 font-mono text-xs text-canvas-gold">
                               {selectedNodeSymbol.kind}
                             </span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className="font-mono text-xs break-all text-canvas-muted">
                               {selectedNodeSymbol.file || "—"}
                             </span>
                           </div>
@@ -758,20 +750,20 @@ export function AnalysisPage({
                           Object.keys(selectedNodeSymbol.metrics).length >
                             0 && (
                             <div>
-                              <span className="text-xs text-muted-foreground">
-                                Metrics
+                              <span className="font-mono text-xs text-canvas-muted">
+                                metrics
                               </span>
-                              <div className="mt-1 grid grid-cols-2 gap-2 text-xs">
+                              <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
                                 {Object.entries(selectedNodeSymbol.metrics).map(
                                   ([k, v]) => (
                                     <div
                                       key={k}
-                                      className="border border-hairline bg-surface-container p-1.5"
+                                      className="rounded-[2px] border border-canvas-hairline bg-canvas-bg p-2 font-mono"
                                     >
-                                      <span className="text-xs text-muted-foreground">
+                                      <span className="text-canvas-muted">
                                         {k}:
                                       </span>{" "}
-                                      <span className="font-bold text-ink">
+                                      <span className="font-medium text-canvas-ink tabular-nums">
                                         {v}
                                       </span>
                                     </div>
@@ -784,23 +776,23 @@ export function AnalysisPage({
                         {selectedNodeSymbol.signature &&
                           selectedNodeSymbol.signature.length > 0 && (
                             <div>
-                              <span className="text-xs text-muted-foreground">
-                                Signature
+                              <span className="font-mono text-xs text-canvas-muted">
+                                signature
                               </span>
-                              <div className="mt-1 space-y-1">
+                              <div className="mt-1.5 space-y-1 font-mono">
                                 {selectedNodeSymbol.signature.map(
                                   (item, idx) => (
                                     <div
                                       key={idx}
-                                      className="flex items-center justify-between border-b border-hairline py-0.5 text-xs"
+                                      className="flex items-center justify-between border-b border-canvas-hairline py-1 text-xs"
                                     >
-                                      <span className="text-muted-foreground">
+                                      <span className="text-canvas-muted">
                                         {item.role === "return"
                                           ? "returns"
                                           : item.name}
                                         :
                                       </span>
-                                      <span className="text-accent">
+                                      <span className="text-canvas-accent">
                                         {item.type || "Any"}
                                       </span>
                                     </div>
@@ -811,10 +803,10 @@ export function AnalysisPage({
                           )}
 
                         <div>
-                          <span className="text-xs text-muted-foreground">
-                            Connections
+                          <span className="font-mono text-xs text-canvas-muted">
+                            connections
                           </span>
-                          <div className="mt-1 max-h-40 space-y-1 overflow-y-auto text-xs text-muted-foreground">
+                          <div className="mt-1.5 max-h-40 space-y-1 overflow-y-auto font-mono text-xs text-canvas-muted">
                             {run.edges
                               .filter(
                                 (e) =>
@@ -824,17 +816,17 @@ export function AnalysisPage({
                               .map((e, idx) => (
                                 <div
                                   key={idx}
-                                  className="flex items-center justify-between border border-hairline bg-surface-container p-1.5"
+                                  className="flex items-center justify-between gap-2 rounded-[2px] border border-canvas-hairline bg-canvas-bg p-1.5"
                                 >
                                   <span className="truncate">
                                     {e.source === selectedNodeSymbol.stable_key
-                                      ? "→ calls"
-                                      : "← called by"}{" "}
+                                      ? "→"
+                                      : "←"}{" "}
                                     {e.target ||
                                       e.target_reference ||
                                       "unresolved"}
                                   </span>
-                                  <span className="text-xs text-muted-foreground">
+                                  <span className="shrink-0 text-canvas-accent">
                                     {e.kind}
                                   </span>
                                 </div>
@@ -843,11 +835,11 @@ export function AnalysisPage({
                         </div>
                       </div>
                     ) : (
-                      <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
-                        <Info className="mb-2 size-5" />
-                        <p className="text-xs">
-                          Click on any node in the graph to inspect its AST
-                          metrics and references.
+                      <div className="flex flex-1 flex-col items-center justify-center py-16 text-center text-canvas-muted">
+                        <Info className="mb-2.5 size-5" strokeWidth={1.5} />
+                        <p className="max-w-[200px] font-serif text-sm leading-relaxed">
+                          Select any node in the graph to inspect its metrics
+                          and connections.
                         </p>
                       </div>
                     )}
@@ -860,18 +852,16 @@ export function AnalysisPage({
             {activeTab === "findings" && (
               <div className="mt-6 space-y-4">
                 {/* Findings Filter Bar */}
-                <div className="flex flex-wrap items-center gap-2 font-sans text-sm">
-                  <span className="text-xs font-bold text-muted-foreground">
-                    Severity:
-                  </span>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                  <span className="text-muted-foreground">severity:</span>
                   {["all", "high", "medium", "low"].map((sev) => (
                     <button
                       key={sev}
                       onClick={() => setSeverityFilter(sev)}
-                      className={`cursor-pointer px-2.5 py-1 text-xs ${
+                      className={`cursor-pointer rounded-[2px] border px-2.5 py-1 text-xs transition-colors ${
                         severityFilter === sev
-                          ? "rounded-md border border-accent/25 bg-accent-soft font-medium text-accent"
-                          : "border border-hairline bg-surface-white text-ink hover:bg-row-hover"
+                          ? "border-accent/40 bg-accent-soft font-medium text-accent"
+                          : "border-hairline bg-surface-white text-ink hover:border-ink hover:bg-row-hover"
                       }`}
                     >
                       {sev}
@@ -880,53 +870,53 @@ export function AnalysisPage({
                 </div>
 
                 {filteredFindings.length === 0 ? (
-                  <div className="border border-hairline bg-surface-white p-12 text-center">
-                    <p className="font-sans text-muted-foreground">
-                      No quality findings matching the current filters.
+                  <div className="border-t border-hairline p-12 text-center">
+                    <p className="font-mono text-xs text-muted-foreground">
+                      No quality findings match the current filters.
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-hairline border border-hairline bg-surface-white">
+                  <div className="divide-y divide-hairline border-t border-ink">
                     {filteredFindings.map((finding) => (
                       <div
                         key={finding.finding_id}
-                        className="p-4 hover:bg-row-hover"
+                        className="p-4 transition-colors hover:bg-row-hover"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
-                              className={`px-1.5 py-0.5 font-sans text-xs font-bold ${
+                              className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-xs font-medium ${
                                 finding.severity === "high"
-                                  ? "border border-destructive/25 bg-danger-soft text-destructive"
+                                  ? "border-destructive/30 bg-danger-soft text-destructive"
                                   : finding.severity === "medium"
-                                    ? "border border-warning/25 bg-warning-soft text-warning"
-                                    : "border border-hairline bg-surface-container text-muted-foreground"
+                                    ? "border-warning/30 bg-warning-soft text-warning"
+                                    : "border-hairline bg-surface-container text-muted-foreground"
                               }`}
                             >
                               {finding.severity}
                             </span>
-                            <span className="border border-hairline bg-surface-container-low px-1.5 py-0.5 font-sans text-xs font-bold text-ink">
+                            <span className="rounded-[2px] border border-hairline bg-surface-container-low px-1.5 py-0.5 font-mono text-xs text-ink">
                               {finding.type}
                             </span>
-                            <span className="font-sans text-xs text-muted-foreground">
+                            <span className="font-mono text-xs text-muted-foreground">
                               certainty: {finding.certainty}
                             </span>
                           </div>
                         </div>
 
-                        <p className="mt-2 font-sans text-sm font-medium text-ink">
+                        <p className="mt-2.5 font-sans text-sm font-medium text-ink">
                           {finding.description}
                         </p>
 
                         {finding.symbols.length > 0 && (
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-1">
-                            <span className="font-sans text-xs text-muted-foreground">
-                              Impacted:
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <span className="font-mono text-xs text-muted-foreground">
+                              impacted:
                             </span>
                             {finding.symbols.map((symKey) => (
                               <span
                                 key={symKey}
-                                className="max-w-full rounded-md border border-hairline bg-paper px-1.5 py-0.5 font-mono text-xs break-all text-ink"
+                                className="max-w-full rounded-[2px] border border-hairline bg-paper px-1.5 py-0.5 font-mono text-xs break-all text-ink"
                               >
                                 {symKey}
                               </span>
@@ -942,8 +932,8 @@ export function AnalysisPage({
 
             {/* Tab 3: Modules View */}
             {activeTab === "modules" && (
-              <div className="mt-6 overflow-x-auto rounded-xl border border-hairline bg-surface-white">
-                <div className="grid min-w-[640px] grid-cols-12 gap-4 border-b border-hairline bg-surface-container-low/40 px-4 py-2.5 font-sans text-xs font-bold tracking-normal text-muted-foreground">
+              <div className="mt-6 overflow-x-auto">
+                <div className="grid min-w-[640px] grid-cols-12 gap-4 border-b border-ink px-2 py-2.5 font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase">
                   <div className="col-span-6">File Path</div>
                   <div className="col-span-2">Language</div>
                   <div className="col-span-4 text-right">
@@ -963,10 +953,10 @@ export function AnalysisPage({
                           {file.path}
                         </span>
                       </div>
-                      <div className="col-span-2 font-sans text-xs text-muted-foreground">
+                      <div className="col-span-2 font-mono text-xs text-muted-foreground">
                         {file.language}
                       </div>
-                      <div className="col-span-4 truncate text-right font-sans text-xs text-muted-foreground">
+                      <div className="col-span-4 truncate text-right font-mono text-xs text-muted-foreground">
                         {file.content_hash || "—"}
                       </div>
                     </div>
@@ -979,18 +969,16 @@ export function AnalysisPage({
             {activeTab === "symbols" && (
               <div className="mt-6 space-y-4">
                 {/* Kind filters */}
-                <div className="flex flex-wrap items-center gap-2 font-sans text-sm">
-                  <span className="text-xs font-bold text-muted-foreground">
-                    Kind:
-                  </span>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                  <span className="text-muted-foreground">kind:</span>
                   {["all", "function", "class", "method", "module"].map((k) => (
                     <button
                       key={k}
                       onClick={() => setSymbolKindFilter(k)}
-                      className={`cursor-pointer px-2.5 py-1 text-xs ${
+                      className={`cursor-pointer rounded-[2px] border px-2.5 py-1 text-xs transition-colors ${
                         symbolKindFilter === k
-                          ? "rounded-md border border-accent/25 bg-accent-soft font-medium text-accent"
-                          : "border border-hairline bg-surface-white text-ink hover:bg-row-hover"
+                          ? "border-accent/40 bg-accent-soft font-medium text-accent"
+                          : "border-hairline bg-surface-white text-ink hover:border-ink hover:bg-row-hover"
                       }`}
                     >
                       {k}
@@ -998,8 +986,8 @@ export function AnalysisPage({
                   ))}
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-hairline bg-surface-white">
-                  <div className="grid min-w-[640px] grid-cols-12 gap-4 border-b border-hairline bg-surface-container-low/40 px-4 py-2.5 font-sans text-xs font-bold tracking-normal text-muted-foreground">
+                <div className="overflow-x-auto">
+                  <div className="grid min-w-[640px] grid-cols-12 gap-4 border-b border-ink px-2 py-2.5 font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase">
                     <div className="col-span-5">Symbol Name & Key</div>
                     <div className="col-span-2">Kind</div>
                     <div className="col-span-3">Parent Key</div>
@@ -1016,19 +1004,19 @@ export function AnalysisPage({
                           <span className="font-mono text-xs font-medium break-all text-ink">
                             {sym.name}
                           </span>
-                          <span className="font-sans text-xs break-all text-muted-foreground">
+                          <span className="font-mono text-xs break-all text-muted-foreground">
                             {sym.stable_key}
                           </span>
                         </div>
                         <div className="col-span-2">
-                          <span className="border border-hairline bg-surface-container-low px-1.5 py-0.5 font-sans text-xs font-bold text-ink">
+                          <span className="rounded-[2px] border border-hairline bg-surface-container-low px-1.5 py-0.5 font-mono text-xs text-ink">
                             {sym.kind}
                           </span>
                         </div>
-                        <div className="col-span-3 truncate font-sans text-xs text-muted-foreground">
+                        <div className="col-span-3 truncate font-mono text-xs text-muted-foreground">
                           {sym.parent_key || "—"}
                         </div>
-                        <div className="col-span-2 text-right font-sans text-xs text-muted-foreground">
+                        <div className="col-span-2 text-right font-mono text-xs text-muted-foreground tabular-nums">
                           {sym.metrics ? (
                             <span>
                               {Object.entries(sym.metrics)

@@ -1,3 +1,8 @@
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource/newsreader/400.css";
+@import "@fontsource/newsreader/400-italic.css";
+@import "@fontsource/newsreader/500.css";
+@import "@fontsource/newsreader/500-italic.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -7,29 +12,35 @@
 @source "../**/*.{ts,tsx}";
 
 @theme inline {
-  --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
-    sans-serif;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  --font-sans: "Space Grotesk Variable", sans-serif;
+  --font-serif: "Newsreader", serif;
+  --font-mono: "Space Grotesk Variable", sans-serif;
   --color-paper: var(--editorial-paper);
   --color-ink: var(--editorial-ink);
   --color-hairline: var(--editorial-hairline);
+  --color-hairline-strong: var(--editorial-hairline-strong);
   --color-accent: var(--editorial-accent);
   --color-accent-soft: var(--accent-soft);
-  --color-gold: var(--status-success);
+  --color-gold: var(--editorial-accent);
   --color-ivory: var(--editorial-ivory);
   --color-surface-white: var(--surface);
   --color-surface-container: var(--surface-muted);
   --color-surface-container-low: var(--surface-subtle);
   --color-button-hover: var(--primary-hover);
   --color-row-hover: var(--surface-hover);
-  --color-dark-surface: var(--surface);
-  --color-dark-elevated: var(--surface-muted);
-  --color-dark-panel: var(--surface-subtle);
-  --color-dark-hairline: var(--editorial-hairline);
-  --color-dark-muted: var(--muted-foreground);
-  --color-dark-subtle: var(--muted-foreground);
+  --color-canvas-bg: var(--canvas-bg);
+  --color-canvas-panel: var(--canvas-panel);
+  --color-canvas-ink: var(--canvas-ink);
+  --color-canvas-muted: var(--canvas-muted);
+  --color-canvas-hairline: var(--canvas-hairline);
+  --color-canvas-accent: var(--canvas-accent);
+  --color-canvas-gold: var(--canvas-accent);
+  --color-dark-surface: var(--canvas-bg);
+  --color-dark-elevated: var(--canvas-panel);
+  --color-dark-panel: var(--canvas-panel);
+  --color-dark-hairline: var(--canvas-hairline);
+  --color-dark-muted: var(--canvas-muted);
+  --color-dark-subtle: var(--canvas-muted);
   --color-success: var(--status-success);
   --color-success-soft: var(--status-success-soft);
   --color-warning: var(--status-warning);
@@ -52,84 +63,108 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
 }
 
 :root {
   color-scheme: light;
-  --editorial-paper: #f7f8fa;
-  --editorial-ink: #1f2937;
-  --editorial-hairline: #dce1e8;
-  --editorial-accent: #1d4ed8;
-  --editorial-ivory: #f8fafc;
+  --editorial-paper: #ffffff;
+  --editorial-ink: #1a1a1a;
+  --editorial-hairline: #e5e5e5;
+  --editorial-hairline-strong: #c4c4c4;
+  --editorial-accent: #f15a24;
+  --editorial-ivory: #f5f5f5;
   --surface: #ffffff;
-  --surface-muted: #eef1f5;
-  --surface-subtle: #f8fafc;
-  --surface-hover: #f0f4fa;
-  --primary-hover: #1e40af;
-  --accent-soft: #eff6ff;
+  --surface-muted: #f4f4f4;
+  --surface-subtle: #fafafa;
+  --surface-hover: #f5f5f5;
+  --primary: #1a1a1a;
+  --primary-foreground: #ffffff;
+  --primary-hover: #333336;
+  --accent-soft: #fff3ee;
   --status-success: #15803d;
   --status-success-soft: #f0fdf4;
-  --status-warning: #92400e;
-  --status-warning-soft: #fffbeb;
+  --status-warning: #c2410c;
+  --status-warning-soft: #fff7ed;
   --status-danger-soft: #fef2f2;
-  --headline-weight-contrast: 600;
+  --destructive: #dc2626;
+  --canvas-bg: #1c1c1e;
+  --canvas-panel: #232326;
+  --canvas-ink: #f5f5f5;
+  --canvas-muted: #a1a1aa;
+  --canvas-hairline: #343438;
+  --canvas-accent: #f15a24;
+  --canvas-grid: rgba(245, 245, 245, 0.06);
   --background: var(--editorial-paper);
   --foreground: var(--editorial-ink);
   --card: var(--surface);
   --card-foreground: var(--editorial-ink);
   --popover: var(--surface);
   --popover-foreground: var(--editorial-ink);
-  --primary: var(--editorial-accent);
-  --primary-foreground: #ffffff;
   --secondary: var(--surface-muted);
   --secondary-foreground: var(--editorial-ink);
   --muted: var(--surface-muted);
-  --muted-foreground: #5b6677;
+  --muted-foreground: #666666;
   --accent: var(--editorial-accent);
   --accent-foreground: #ffffff;
-  --destructive: #b91c1c;
   --border: var(--editorial-hairline);
-  --input: var(--editorial-hairline);
+  --input: var(--editorial-ink);
   --ring: var(--editorial-accent);
-  --radius: 0.5rem;
+  --radius: 0px;
 }
 
 .dark {
   color-scheme: dark;
-  --editorial-paper: #111827;
-  --editorial-ink: #e5eaf2;
-  --editorial-hairline: #374151;
-  --editorial-accent: #93b4ff;
-  --surface: #1b2535;
-  --surface-muted: #283447;
-  --surface-subtle: #172031;
-  --surface-hover: #253248;
-  --primary-hover: #b2caff;
-  --primary-foreground: #111827;
-  --accent-foreground: #111827;
-  --muted-foreground: #b0bbca;
-  --accent-soft: #1c3154;
-  --status-success: #86efac;
-  --status-success-soft: #15372c;
-  --status-warning: #fcd34d;
-  --status-warning-soft: #3b301b;
-  --destructive: #fca5a5;
-  --status-danger-soft: #41272f;
+  --editorial-paper: #121214;
+  --editorial-ink: #f5f5f5;
+  --editorial-hairline: #2c2c30;
+  --editorial-hairline-strong: #44444a;
+  --editorial-accent: #f15a24;
+  --editorial-ivory: #f5f5f5;
+  --surface: #1c1c1e;
+  --surface-muted: #26262a;
+  --surface-subtle: #17171a;
+  --surface-hover: #242428;
+  --primary: #f5f5f5;
+  --primary-foreground: #121214;
+  --primary-hover: #dedede;
+  --accent-soft: #2e1b14;
+  --status-success: #4ade80;
+  --status-success-soft: #12281c;
+  --status-warning: #fb923c;
+  --status-warning-soft: #2e1c10;
+  --status-danger-soft: #331919;
+  --destructive: #f87171;
+  --canvas-bg: #1c1c1e;
+  --canvas-panel: #232326;
+  --canvas-ink: #f5f5f5;
+  --canvas-muted: #a1a1aa;
+  --canvas-hairline: #343438;
+  --canvas-accent: #f15a24;
+  --canvas-grid: rgba(245, 245, 245, 0.06);
+  --muted-foreground: #a1a1aa;
+  --accent-foreground: #ffffff;
+  --input: #52525b;
 }
 
 @layer base {
   * {
     border-color: var(--border);
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
-  html {
-    scroll-padding-top: 5rem;
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
+  html,
   body {
     margin: 0;
+    padding: 0;
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
@@ -137,6 +172,7 @@
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
   }
   h1,
   h2,
@@ -159,35 +195,68 @@
   }
   :is(button, a, input, select, textarea, [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   textarea,
   select {
-    min-height: 2.75rem;
+    min-height: 2.5rem;
     border: 1px solid var(--input);
-    border-radius: var(--radius);
+    border-radius: 0px;
     background-color: var(--surface);
-    padding: 0.625rem 0.75rem;
+    padding: 0.5rem 0.75rem;
     color: var(--foreground);
+    transition: border-color 150ms ease;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+  textarea:focus,
+  select:focus {
+    border-color: var(--ring);
   }
   input::placeholder,
   textarea::placeholder {
     color: var(--muted-foreground);
   }
   input[type="checkbox"] {
-    accent-color: var(--primary);
+    accent-color: var(--editorial-accent);
   }
   code,
   pre,
   kbd,
   samp {
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
   }
   ::selection {
-    background: var(--accent-soft);
-    color: var(--foreground);
+    background: var(--editorial-accent);
+    color: #ffffff;
   }
+}
+
+.bg-canvas-grid {
+  background-image: radial-gradient(var(--canvas-grid) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.font-accent {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: pageEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

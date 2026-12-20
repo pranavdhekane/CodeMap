@@ -1,30 +1,27 @@
 interface LogoProps {
   className?: string
   showText?: boolean
+  inverted?: boolean
 }
 
-export function Logo({ className = "", showText = true }: LogoProps) {
+export function Logo({
+  className = "",
+  showText = true,
+  inverted = false,
+}: LogoProps) {
   return (
-    <div
-      className={`inline-flex items-center gap-2.5 select-none ${className}`}
-    >
-      <svg
-        className="size-6 shrink-0 text-accent"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
-        <circle cx="6" cy="6" r="3.5" />
-        <circle cx="18" cy="18" r="3.5" />
-        <path d="M8.5 8.5L15.5 15.5" />
-      </svg>
-      {showText && (
-        <span className="font-sans text-lg font-semibold tracking-tight text-ink">
-          CodeMap
+    <span className={`inline-flex items-center gap-2 select-none ${className}`}>
+      {showText ? (
+        <span
+          className={`font-serif text-[21px] font-medium tracking-[-0.02em] ${
+            inverted ? "text-canvas-ink" : "text-ink"
+          }`}
+        >
+          CodeMap<span className="text-accent">.</span>
         </span>
+      ) : (
+        <span className="size-2.5 rounded-full bg-accent" aria-hidden="true" />
       )}
-    </div>
+    </span>
   )
 }

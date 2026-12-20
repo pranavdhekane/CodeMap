@@ -5,43 +5,46 @@ export function FeatureRows() {
 
   return (
     <section
-      className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-16"
+      className="mx-auto max-w-6xl px-5 py-16 md:px-8 md:py-20"
       id="features-list"
     >
-      {/* Header */}
-      <div className="mb-8 flex flex-col justify-between text-left md:flex-row md:items-baseline">
+      <div className="mb-10 flex flex-col justify-between gap-4 text-left md:flex-row md:items-end">
         <div>
-          <div className="mb-2 font-sans text-sm font-medium text-accent">
-            {featureRows.index}
-          </div>
-          <h2 className="font-sans text-2xl font-semibold tracking-tight text-ink md:text-3xl">
-            {featureRows.title}
+          <p className="mb-3 inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
+            <span className="size-1.5 bg-gold" aria-hidden="true" />
+            <span>02 / {featureRows.index}</span>
+          </p>
+          <h2 className="font-sans text-3xl leading-[1.15] tracking-[-0.025em] text-ink md:text-[38px]">
+            <span className="font-light">Get to know </span>
+            <span className="font-semibold">your project.</span>
           </h2>
         </div>
-        <p className="mt-4 max-w-md text-left font-sans text-[15px] text-muted-foreground md:mt-0 md:text-[16px]">
+        <p className="max-w-sm text-left font-serif text-[16px] leading-relaxed text-muted-foreground">
           {featureRows.description}
         </p>
       </div>
 
-      {/* Feature Table Rows */}
       <div className="border-t border-hairline">
-        {featureRows.items.map((item) => (
+        {featureRows.items.map((item, idx) => (
           <div
             key={item.name}
-            className="grid grid-cols-1 items-center gap-4 border-b border-hairline px-2 py-5 text-left transition-colors duration-150 hover:bg-row-hover md:grid-cols-12"
+            className="grid grid-cols-1 items-center gap-3 border-b border-hairline px-2 py-5 text-left transition-colors duration-150 hover:bg-row-hover md:grid-cols-12 md:gap-4"
           >
-            <div className="font-sans text-[16px] font-semibold text-ink md:col-span-3 md:text-[18px]">
+            <div className="hidden font-mono text-xs text-muted-foreground tabular-nums md:col-span-1 md:block">
+              {String(idx + 1).padStart(2, "0")}
+            </div>
+            <div className="font-sans text-[16px] font-semibold tracking-tight text-ink md:col-span-3">
               {item.name}
             </div>
-            <div className="font-sans text-[15px] text-muted-foreground md:col-span-5 md:text-[16px]">
+            <div className="font-serif text-[16px] text-muted-foreground md:col-span-4">
               {item.desc}
             </div>
-            <div className="text-left font-sans text-xs md:col-span-4 md:text-right">
+            <div className="text-left md:col-span-4 md:text-right">
               <code
-                className={`inline-block max-w-full rounded-md border border-hairline px-2 py-1 break-words ${
+                className={`inline-block max-w-full rounded-[2px] border px-2.5 py-1 font-mono text-xs break-words ${
                   item.isAccent
-                    ? "bg-surface-container font-semibold text-accent"
-                    : "bg-surface-container text-ink"
+                    ? "border-accent/30 bg-accent-soft text-accent"
+                    : "border-hairline bg-surface-container-low text-ink"
                 }`}
               >
                 {item.example}

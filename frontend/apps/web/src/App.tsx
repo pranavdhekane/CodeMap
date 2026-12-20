@@ -3,6 +3,7 @@ import { LandingPage } from "@/pages/LandingPage"
 import { LoginPage } from "@/pages/LoginPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { AnalysisPage } from "@/pages/AnalysisPage"
+import { ScrollToTopButton } from "@/components/ScrollToTopButton"
 import { getCurrentUser, signOut } from "@/api/auth"
 import { isLocalMode } from "@/config/mode"
 import {
@@ -36,10 +37,16 @@ function getProjectIdFromHash(hash: string): string | null {
   return null
 }
 
+export interface PendingImport {
+  tab: "ZIP" | "GIT" | "LOCAL"
+  repo?: string
+}
+
 export function App() {
   const isLocal = isLocalMode()
   const [isAuthenticated, setIsAuthenticated] = useState(() => isLocal)
   const [isCheckingAuth, setIsCheckingAuth] = useState(() => !isLocal)
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null)
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() => {
     if (typeof window !== "undefined") {
       return getProjectIdFromHash(window.location.hash)
@@ -112,43 +119,65 @@ export function App() {
   const activePage =
     getRedirectForPage(currentPage, isAuthenticated, isLocal) ?? currentPage
 
-  if (activePage === "analysis") {
-    return (
-      <AnalysisPage
-        projectId={selectedProjectId}
-        onNavigateDashboard={() => navigateTo("dashboard")}
-        onNavigateLanding={() => navigateTo("landing")}
-        onSignOut={() => void handleSignOut()}
-      />
-    )
-  }
+  const content = (() => {
+    if (activePage === "analysis") {
+      return (
+        <div key="analysis" className="page-enter">
+          <AnalysisPage
+            projectId={selectedProjectId}
+            onNavigateDashboard={() => navigateTo("dashboard")}
+            onNavigateLanding={() => navigateTo("landing")}
+            onSignOut={() => void handleSignOut()}
+          />
+        </div>
+      )
+    }
 
-  if (activePage === "dashboard") {
-    return (
-      <DashboardPage
-        onNavigateLanding={() => navigateTo("landing")}
-        onNavigateAnalysis={(projId) => navigateToAnalysis(projId)}
-        onSignOut={() => void handleSignOut()}
-      />
-    )
-  }
+    if (activePage === "dashboard") {
+      return (
+        <div key="dashboard" className="page-enter">
+          <DashboardPage
+            pendingImport={pendingImport}
+            onClearPendingImport={() => setPendingImport(null)}
+            onNavigateLanding={() => navigateTo("landing")}
+            onNavigateAnalysis={(projId) => navigateToAnalysis(projId)}
+            onSignOut={() => void handleSignOut()}
+          />
+        </div>
+      )
+    }
 
-  if (activePage === "login") {
+    if (activePage === "login") {
+      return (
+        <div key="login" className="page-enter">
+          <LoginPage
+            onNavigateLanding={() => navigateTo("landing")}
+            onNavigateDashboard={() => {
+              setIsAuthenticated(true)
+              navigateTo("dashboard")
+            }}
+          />
+        </div>
+      )
+    }
+
     return (
-      <LoginPage
-        onNavigateLanding={() => navigateTo("landing")}
-        onNavigateDashboard={() => {
-          setIsAuthenticated(true)
-          navigateTo("dashboard")
-        }}
-      />
+      <div key="landing" className="page-enter">
+        <LandingPage
+          onNavigateLogin={() => navigateTo("login")}
+          onNavigateDashboard={(preset) => {
+            if (preset) setPendingImport(preset)
+            navigateTo("dashboard")
+          }}
+        />
+      </div>
     )
-  }
+  })()
 
   return (
-    <LandingPage
-      onNavigateLogin={() => navigateTo("login")}
-      onNavigateDashboard={() => navigateTo("dashboard")}
-    />
+    <>
+      {content}
+      <ScrollToTopButton />
+    </>
   )
 }
