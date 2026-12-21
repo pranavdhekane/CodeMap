@@ -59,6 +59,18 @@ const FINDING_TYPE_LABELS: Record<string, string> = {
   unused_import: "Unused import",
   missing_import: "Missing import",
   long_file: "Long file",
+  parse_error: "Parse error",
+  nested_loop: "Nested loop",
+  call_in_loop: "Call in loop",
+  high_complexity: "High complexity",
+}
+
+export function pluralize(
+  count: number,
+  word: string,
+  plural = `${word}s`
+): string {
+  return `${count.toLocaleString()} ${count === 1 ? word : plural}`
 }
 
 export function formatFindingType(type: string): string {

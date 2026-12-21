@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@workspace/ui": "*",
+    "cytoscape": "^3.35.1",
+    "cytoscape-fcose": "^2.2.0",
     "lucide-react": "^1.56.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"

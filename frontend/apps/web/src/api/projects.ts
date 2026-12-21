@@ -6,6 +6,8 @@ import type { UiProject } from "@/config/content/dashboard"
 
 export { formatRelativeTime }
 
+const DEFAULT_ALGORITHM = "basic_algo_2"
+
 export interface ProjectRun {
   run_id: number
   project_id?: number
@@ -133,7 +135,7 @@ export async function refreshProject(
     },
     body: JSON.stringify({
       branch: options?.branch?.trim() || undefined,
-      algorithm: options?.algorithm || "basic_algo_1",
+      algorithm: options?.algorithm || DEFAULT_ALGORITHM,
     }),
   })
   return handleResponse<ProjectItem>(res)
@@ -181,7 +183,7 @@ export async function uploadProjectZip(
   file: File,
   name?: string,
   description?: string,
-  algorithm = "basic_algo_1"
+  algorithm = DEFAULT_ALGORITHM
 ): Promise<ProjectItem> {
   const formData = new FormData()
   formData.append("file", file)
@@ -205,7 +207,7 @@ export async function importGitProject(
   repo: string,
   name?: string,
   description?: string,
-  algorithm = "basic_algo_1"
+  algorithm = DEFAULT_ALGORITHM
 ): Promise<ProjectItem> {
   const res = await fetch(`${apiBaseUrl}/projects/git`, {
     method: "POST",
@@ -227,7 +229,7 @@ export async function importLocalProject(
   path: string,
   name?: string,
   description?: string,
-  algorithm = "basic_algo_1"
+  algorithm = DEFAULT_ALGORITHM
 ): Promise<ProjectItem> {
   const res = await fetch(`${apiBaseUrl}/projects/local`, {
     method: "POST",
@@ -269,6 +271,7 @@ export interface RunFile {
   path: string
   language: string
   content_hash?: string | null
+  parse_error?: string | null
 }
 
 export interface SignatureItem {
@@ -276,6 +279,34 @@ export interface SignatureItem {
   name: string
   type?: string | null
   position: number
+}
+
+export type EntryPointType =
+  | "main-module"
+  | "main-block"
+  | "main-function"
+  | "handler"
+  | "exported"
+  | "test"
+
+export interface EntryPoint {
+  type: EntryPointType
+  confidence: RunFinding["certainty"]
+  detail: string
+  line?: number | null
+}
+
+export interface SymbolDetails {
+  signature?: string
+  is_async?: boolean
+  is_package?: boolean
+  is_stub?: boolean
+  bases?: string[]
+  decorators?: string[]
+  exported?: boolean
+  exports?: string[]
+  aliases?: Record<string, string>
+  entry_points?: EntryPoint[]
 }
 
 export interface RunSymbol {
@@ -286,6 +317,28 @@ export interface RunSymbol {
   parent_key?: string | null
   metrics: Record<string, number>
   signature: SignatureItem[]
+  start_line?: number | null
+  end_line?: number | null
+  docstring?: string | null
+  details?: SymbolDetails | null
+}
+
+export interface EdgeSite {
+  line: number
+  name?: string
+  loop_depth?: number
+  statement?: string
+  scope?: string
+}
+
+export interface EdgeDetails {
+  count: number
+  sites: EdgeSite[]
+  in_loop?: boolean
+  inferred?: boolean
+  deferred?: boolean
+  typing_only?: boolean
+  reason?: string
 }
 
 export interface RunEdge {
@@ -295,6 +348,26 @@ export interface RunEdge {
   target_reference?: string | null
   resolution?: string | null
   confidence: number
+  line?: number | null
+  details?: EdgeDetails | null
+}
+
+export interface CycleHop {
+  src: string
+  dst: string
+  line?: number | null
+  statement?: string
+}
+
+export interface FindingDetails {
+  path?: string
+  line?: number
+  lines?: number[]
+  reasons?: string[]
+  callers?: string[]
+  contains?: string[]
+  statement?: string
+  hops?: CycleHop[]
 }
 
 export interface RunFinding {
@@ -304,6 +377,55 @@ export interface RunFinding {
   certainty: "certain" | "likely" | "uncertain"
   description: string
   symbols: string[]
+  details?: FindingDetails | null
+}
+
+export interface FlowRow {
+  id: string | null
+  depth: number
+  repeated?: boolean
+  in_loop?: boolean
+  more?: number
+}
+
+export interface GraphSummary {
+  nodes: number
+  edges: number
+  nodes_in_cycles: number
+  max_chain_depth: number
+  longest_chain: { length: number; path: string[] } | null
+}
+
+export interface RunSummary {
+  resolution: {
+    calls: number
+    resolved: number
+    percent: number
+    by_status: Record<string, number>
+    external_kinds: Record<string, number>
+    inferred: number
+    unresolved_reasons: Record<string, number>
+    reason_help: Record<string, string>
+  }
+  graphs: { call: GraphSummary; import: GraphSummary }
+  warnings: string[]
+  notes: string[]
+  dossier: {
+    flows: { id: string; type: string; reaches: number; calls: FlowRow[] }[]
+    architecture: {
+      level: number
+      groups: {
+        name: string
+        modules: number
+        lines: number
+        depends_on: string[]
+        used_by: string[]
+        in_cycle: boolean
+      }[]
+    }
+    reading_order: { module: string; why: string; summary: string }[]
+    foundations: string[]
+  }
 }
 
 export interface AnalysisRunDetails {
@@ -315,6 +437,10 @@ export interface AnalysisRunDetails {
   trigger_source?: string
   git_ref?: string | null
   event_name?: string | null
+  algorithm?: string | null
+  algorithm_version?: string | null
+  /** Missing on runs made before basic_algo_2. */
+  summary?: RunSummary | null
   scanned_at: string
   files: RunFile[]
   symbols: RunSymbol[]
@@ -328,6 +454,43 @@ export async function fetchAnalysisRun(runId: number): Promise<AnalysisRunDetail
     headers: authHeaders(),
   })
   return handleResponse<AnalysisRunDetails>(res)
+}
+
+interface AddedRemoved {
+  added: string[]
+  removed: string[]
+}
+
+export interface RunDiff {
+  /** False when the runs used different algorithm versions: only modules and symbols are compared. */
+  same_algorithm: boolean
+  modules: AddedRemoved
+  symbols: AddedRemoved & {
+    changed: {
+      id: string
+      what: "signature" | "body"
+      old?: string | null
+      new?: string | null
+      path?: string
+      line?: number | null
+    }[]
+  }
+  call_edges: AddedRemoved
+  import_edges: AddedRemoved
+  findings: Record<string, { new: string[]; gone: string[] }>
+  stats: Record<string, [number | null, number | null]>
+}
+
+export async function fetchRunDiff(
+  runId: number,
+  against?: number
+): Promise<{ against: number | null; diff: RunDiff | null }> {
+  const query = against ? `?against=${against}` : ""
+  const res = await fetch(`${apiBaseUrl}/runs/${runId}/diff${query}`, {
+    method: "GET",
+    headers: authHeaders(),
+  })
+  return handleResponse(res)
 }
 
 export function projectItemToUi(item: ProjectItem, index: number): UiProject {

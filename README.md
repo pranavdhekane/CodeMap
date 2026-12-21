@@ -48,7 +48,7 @@ codemap/
 │   ├── DESIGN.md        # design + build rules for the UI (read before frontend work)
 │   ├── apps/web/        # the app
 │   ├── packages/ui/     # shared UI package: shadcn components, theme tokens, global CSS
-│   └── stitch_samples/  # design reference only (Stitch prompt + landing/login HTML)
+│   └── stitch_samples/  # old HTML mockups, history only (current design: DESIGN.md)
 ├── run.bat              # single-port dev launcher (Windows, port 8000)
 ├── scripts/
 │   ├── run_local.py     # single-process launcher for local mode & exe
@@ -183,7 +183,7 @@ Commit small and often. One idea per commit. No "wip" or "changes" messages.
   2. In Supabase, open **Project Settings -> API** and copy the project URL, publishable key, and service role key.
   3. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_KEY` in `backend/.env`. Keep the service role key on the backend only. Every backend serving the same accounts must use the same Supabase project. Cloud mode requires shared storage; it does not fall back to a machine's SQLite database when the service key is missing.
   4. In Supabase **Authentication -> Providers -> Email**, keep email/password enabled. For quick local testing, either disable email confirmation or confirm the new account from the email Supabase sends.
-  5. Run [001_ci_and_branches.sql](backend/migrations/001_ci_and_branches.sql) once in the Supabase **SQL Editor** (adds `default_branch`, run metadata/branch columns, and the RLS-protected `api_key` table).
+  5. Run [001_ci_and_branches.sql](backend/migrations/001_ci_and_branches.sql) once in the Supabase **SQL Editor** (adds `default_branch`, run metadata/branch columns, and the RLS-protected `api_key` table). Then run [002_algorithm_details.sql](backend/migrations/002_algorithm_details.sql), which `basic_algo_2` needs, **before** deploying the backend.
 
 ### Git refresh, multi-branch runs & GitHub Actions CI
 

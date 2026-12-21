@@ -4,9 +4,11 @@ A quiet, planar interface across the landing page, sign-in and registration, pro
 
 ## Typography
 
-- **Space Grotesk Variable (`font-sans`)**: page/section/modal headings, navigation, buttons, labels, and body copy. Use `tabular-nums` for metrics.
+The app uses two fonts only. Do not add a third, and do not use a system monospace font.
+
+- **Space Grotesk Variable (`font-sans`)**: everything except the two uses below, including file paths, symbol names, commit hashes, YAML, inline code, and the labels inside the graph. Use `tabular-nums` for metrics.
 - **Newsreader (`font-accent` / `font-serif`)**: italic accent words inside `font-sans` display headings and the `CodeMap.` brand wordmark only (not general titles or body copy).
-- **System monospace (`font-mono`, `code`, `pre`)**: file paths, symbol keys, repository slugs, commit hashes, YAML workflows, and inline code.
+- `font-mono`, `code` and `pre` mark code in the markup, but resolve to Space Grotesk (`--font-mono` in `globals.css`).
 
 Keep sentence case and readable metadata (`>= 12px`). Avoid widely spaced uppercase micro-labels.
 
@@ -29,7 +31,13 @@ Use crisp ink-on-paper surfaces with 1px hairlines and one vermilion-orange acce
 - Shared dialogs use `ModalDialog` / `ConfirmModal` (portal, Escape close when idle, scroll lock, focus trap and restore) and shared errors use `ErrorBanner`.
 - Navigation stays consistent across pages in local mode (`Home | Projects | Docs`) and highlights the active page in both local and cloud modes.
 - Keep destructive actions separated from export/refresh actions and always confirm irreversible actions (deleting projects, revoking API keys).
-- The analysis search input highlights matching nodes on the Graph tab and filters Findings, Modules, and Symbols; graph and symbol caps display explicit counts (`Showing X of Y`) and pagination.
+- Analysis tabs are Overview (default), Graph, Findings, Modules, Symbols, and Changes. Every symbol name links to its module page. Runs without a `summary` (made before `basic_algo_2`) show a short notice on Overview, have no guide to download, and keep the other tabs working.
+- Overview is written for someone seeing the project for the first time: "Start here" (what it is, which file to open first, the graph, what to be careful with), then reading order, where it starts, main flows, functions to know, and only then what needs attention. Tests are left out of all of these.
+- "Download guide (.md)" exports the same content (`guideMarkdown.ts`). Both use `overviewModel.ts`, so change what is shown there. The file must read well as plain text too: short lists, at most one small table, and an explanation under each heading.
+- The analysis search input highlights matching nodes on the Graph tab and filters Findings, Modules, and Symbols (hidden on Overview and Changes); graph and symbol caps display explicit counts (`Showing X of Y`) and pagination.
+- Write for someone new to the code: body text on analysis tabs is at least `text-sm`, metrics are shown in words (`symbolFacts.ts`), and every finding type has a plain explanation of what it means and what to do (`findingHelp.ts`). Add an entry there with each new finding type.
+- The graph is a node-link chart (Cytoscape.js with the fcose layout, loaded only with the Graph tab). Names sit inside the circles and relationships are labelled arrows. Node colours are the app's own: orange `#f15a24`, paper `#f5f5f5`, grey `#9a9aa3`, peach `#ffb088`, rust `#a83c10`, slate `#5a5a64` (`graphModel.ts`), with further groups as an empty "Other" circle. No blue, green, or purple. All pairs were checked for colour blindness on the canvas background; never cycle or add colours without checking all pairs again.
+- The same graph must always be drawn the same way (seeded layout), and the node list beside it must offer everything the canvas does, since canvas nodes cannot take keyboard focus.
 
 ## Motion and decoration
 

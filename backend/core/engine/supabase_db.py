@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from supabase import Client, create_client
 
-from ._db_common import build_project_runs_meta, normalize_repo_url, utc_now_iso
+from ._db_common import build_project_runs_meta, doc_summary, normalize_repo_url, utc_now_iso
 
 _UUID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE
@@ -52,6 +52,55 @@ def _client() -> Client:
 _now = utc_now_iso
 _normalize_repo_url = normalize_repo_url
 
+_PAGE = 1000  # Supabase returns at most 1,000 rows per request by default
+_ID_CHUNK = 200  # ids per `in` filter, which travels in the URL
+_INSERT_CHUNK = 500
+
+# Everything but `summary` (it holds the dossier): lists only need the counts inside it.
+_RUN_LIST_COLUMNS = (
+    "run_id, project_id, status, scanned_at, commit_hash, branch, trigger_source, git_ref,"
+    " event_name, algorithm, algorithm_version, counts:summary->counts"
+)
+
+
+def _chunks(items: list, size: int):
+    return (items[i:i + size] for i in range(0, len(items), size))
+
+
+def _select_all(table: str, columns: str, order: str, apply_filter) -> list[dict]:
+    """Every matching row, page by page. `order` (one or more columns, comma separated) must be
+    unique so pages do not overlap."""
+    rows: list[dict] = []
+    while True:
+        query = apply_filter(_client().table(table).select(columns))
+        for column in order.split(","):
+            query = query.order(column)
+        page = query.range(len(rows), len(rows) + _PAGE - 1).execute().data
+        rows += page
+        if len(page) < _PAGE:
+            return rows
+
+
+def _select_in(table: str, columns: str, order: str, key: str, ids: list[int]) -> list[dict]:
+    return [
+        row
+        for chunk in _chunks(ids, _ID_CHUNK)
+        for row in _select_all(table, columns, order, lambda q, c=chunk: q.in_(key, c))
+    ]
+
+
+def _delete_in(table: str, key: str, ids: list[int]) -> None:
+    for chunk in _chunks(ids, _ID_CHUNK):
+        _client().table(table).delete().in_(key, chunk).execute()
+
+
+def _insert_all(table: str, rows: list[dict]) -> list[dict]:
+    """Insert in batches; returns the saved rows in the same order."""
+    saved: list[dict] = []
+    for chunk in _chunks(rows, _INSERT_CHUNK):
+        saved += _client().table(table).insert(chunk).execute().data
+    return saved
+
 
 def init_db() -> None:
     """No-op: Supabase tables are managed via the Supabase dashboard."""
@@ -73,41 +122,34 @@ def _parse_iso(value: str | None) -> datetime | None:
 
 
 def _summarize_run(run_row: dict) -> dict:
-    c = _client()
     run = dict(run_row)
     run_id = run["run_id"]
+    run.pop("summary", None)
+    counts = run.pop("counts", None)
+    if counts:
+        return {**run, **counts}
 
-    files = c.table("file").select("file_id").eq("run_id", run_id).execute()
-    file_ids = [f["file_id"] for f in files.data]
-    files_count = len(file_ids)
-
-    if file_ids:
-        symbols = c.table("symbol").select("symbol_id, kind").in_("file_id", file_ids).execute()
-        sym_data = symbols.data
-    else:
-        sym_data = []
-
-    modules_count = sum(1 for s in sym_data if s["kind"] == "module")
-    symbols_count = len(sym_data)
-
-    symbol_ids = [s["symbol_id"] for s in sym_data]
-    if symbol_ids:
-        edges = c.table("edge").select("edge_id", count="exact").in_("source_symbol_id", symbol_ids).execute()
-        edges_count = edges.count or 0
-    else:
-        edges_count = 0
-
-    findings = c.table("finding").select("finding_id, type, description").eq("run_id", run_id).execute()
-    cycles = [f for f in findings.data if f["type"] in ("import_cycle", "call_cycle")]
-    cycles_count = len(cycles)
-    cycle_note = cycles[0]["description"] if cycles else None
-
-    run["files_count"] = files_count
-    run["modules_count"] = modules_count or files_count
-    run["symbols_count"] = symbols_count
+    # Runs saved before summaries existed: count the rows.
+    files = _select_all("file", "file_id", "file_id", lambda q: q.eq("run_id", run_id))
+    symbols = _select_in(
+        "symbol", "symbol_id, kind", "symbol_id", "file_id", [f["file_id"] for f in files]
+    )
+    edges_count = sum(
+        _client().table("edge").select("edge_id", count="exact", head=True)
+        .in_("source_symbol_id", chunk).execute().count or 0
+        for chunk in _chunks([x["symbol_id"] for x in symbols], _ID_CHUNK)
+    )
+    cycles = _select_all(
+        "finding", "finding_id, type, description", "finding_id",
+        lambda q: q.eq("run_id", run_id).in_("type", ["import_cycle", "call_cycle"]),
+    )
+    modules_count = sum(1 for x in symbols if x["kind"] == "module")
+    run["files_count"] = len(files)
+    run["modules_count"] = modules_count or len(files)
+    run["symbols_count"] = len(symbols)
     run["edges_count"] = edges_count
-    run["cycles_count"] = cycles_count
-    run["cycle_note"] = cycle_note
+    run["cycles_count"] = len(cycles)
+    run["cycle_note"] = cycles[0]["description"] if cycles else None
     return run
 
 
@@ -116,7 +158,7 @@ def _attach_project_runs_meta(project: dict) -> dict:
     project_id = project["project_id"]
     runs_res = (
         c.table("analysis_run")
-        .select("*")
+        .select(_RUN_LIST_COLUMNS)
         .eq("project_id", project_id)
         .order("run_id", desc=True)
         .execute()
@@ -192,26 +234,18 @@ def delete_project(project_id: int) -> bool:
     runs = c.table("analysis_run").select("run_id").eq("project_id", project_id).execute()
     for row in runs.data:
         run_id = row["run_id"]
+        files = _select_all("file", "file_id", "file_id", lambda q, r=run_id: q.eq("run_id", r))
+        file_ids = [f["file_id"] for f in files]
+        symbols = _select_in("symbol", "symbol_id", "symbol_id", "file_id", file_ids)
+        # Children are saved after their parents, so newest first never breaks parent_symbol_id.
+        symbol_ids = sorted((x["symbol_id"] for x in symbols), reverse=True)
 
-        files = c.table("file").select("file_id").eq("run_id", run_id).execute()
-        file_ids = [f["file_id"] for f in files.data]
-
-        if file_ids:
-            syms = c.table("symbol").select("symbol_id").in_("file_id", file_ids).execute()
-            sym_ids = [s["symbol_id"] for s in syms.data]
-
-            if sym_ids:
-                # finding_symbol rows
-                c.table("finding_symbol").delete().in_("symbol_id", sym_ids).execute()
-                # edges
-                c.table("edge").delete().in_("source_symbol_id", sym_ids).execute()
-                # signature_item and metric
-                c.table("signature_item").delete().in_("symbol_id", sym_ids).execute()
-                c.table("metric").delete().in_("symbol_id", sym_ids).execute()
-                c.table("symbol").delete().in_("symbol_id", sym_ids).execute()
-
-            c.table("file").delete().in_("file_id", file_ids).execute()
-
+        _delete_in("finding_symbol", "symbol_id", symbol_ids)
+        _delete_in("edge", "source_symbol_id", symbol_ids)
+        _delete_in("signature_item", "symbol_id", symbol_ids)
+        _delete_in("metric", "symbol_id", symbol_ids)
+        _delete_in("symbol", "symbol_id", symbol_ids)
+        _delete_in("file", "file_id", file_ids)
         c.table("finding").delete().eq("run_id", run_id).execute()
         c.table("analysis_run").delete().eq("run_id", run_id).execute()
 
@@ -254,7 +288,7 @@ def list_runs(project_id: int) -> list[dict]:
     c = _client()
     runs_res = (
         c.table("analysis_run")
-        .select("*")
+        .select(_RUN_LIST_COLUMNS)
         .eq("project_id", project_id)
         .order("run_id", desc=True)
         .execute()
@@ -267,90 +301,97 @@ def set_status(run_id: int, status: str) -> None:
 
 
 def save_results(run_id: int, output) -> None:
-    c = _client()
-    key_to_id: dict[str, int] = {}
-
-    for file in output.files:
-        file_res = c.table("file").insert({
+    files = _insert_all("file", [
+        {
             "run_id": run_id,
             "path": file.path,
             "language": file.language,
             "content_hash": file.content_hash,
-        }).execute()
-        file_id = file_res.data[0]["file_id"]
+            "parse_error": file.parse_error,
+        }
+        for file in output.files
+    ])
 
-        if not file.symbols:
-            continue
-
-        # Batch insert all symbols for this file at once
-        sym_rows = [
-            {"file_id": file_id, "stable_key": s.stable_key, "name": s.name, "kind": s.kind}
-            for s in file.symbols
-        ]
-        sym_res = c.table("symbol").insert(sym_rows).execute()
-        for i, row in enumerate(sym_res.data):
-            key_to_id[file.symbols[i].stable_key] = row["symbol_id"]
-
-        # Batch insert signature items and metrics for this file's symbols
-        sig_rows = []
-        metric_rows = []
-        for sym in file.symbols:
-            sid = key_to_id[sym.stable_key]
-            for item in sym.signature:
-                sig_rows.append({
-                    "symbol_id": sid, "role": item.role, "name": item.name,
-                    "type": item.type, "position": item.position,
-                })
-            for name, value in sym.metrics.items():
-                metric_rows.append({"symbol_id": sid, "name": name, "value": value})
-
-        if sig_rows:
-            c.table("signature_item").insert(sig_rows).execute()
-        if metric_rows:
-            c.table("metric").insert(metric_rows).execute()
-
-    # Update parent_symbol_id for symbols that have a parent
-    for file in output.files:
-        for sym in file.symbols:
-            if sym.parent_key is not None and sym.parent_key in key_to_id:
-                c.table("symbol").update(
-                    {"parent_symbol_id": key_to_id[sym.parent_key]}
-                ).eq("symbol_id", key_to_id[sym.stable_key]).execute()
-
-    # Batch insert edges
-    if output.edges:
-        edge_rows = [
+    # Parents before children, one batch per nesting level, so parent_symbol_id is known on insert.
+    key_to_id: dict[str, int] = {}
+    pending = [(row["file_id"], sym) for row, file in zip(files, output.files) for sym in file.symbols]
+    while pending:
+        ready = [p for p in pending if p[1].parent_key is None or p[1].parent_key in key_to_id]
+        if not ready:
+            raise ValueError("Symbols contain each other in a loop")
+        waiting = [p for p in pending if not (p[1].parent_key is None or p[1].parent_key in key_to_id)]
+        saved = _insert_all("symbol", [
             {
-                "source_symbol_id": key_to_id[e.source_key],
-                "target_symbol_id": key_to_id[e.target_key] if e.target_key else None,
-                "kind": e.kind,
-                "target_reference": e.target_reference,
-                "resolution": e.resolution,
-                "confidence": e.confidence,
+                "file_id": file_id,
+                "parent_symbol_id": key_to_id.get(sym.parent_key),
+                "stable_key": sym.stable_key,
+                "name": sym.name,
+                "kind": sym.kind,
+                "start_line": sym.start_line,
+                "end_line": sym.end_line,
+                # Docstrings are source text: cloud storage only keeps a one-line summary.
+                "docstring": doc_summary(sym.docstring),
+                "fingerprint": sym.fingerprint,
+                "details": sym.details,
             }
-            for e in output.edges
-        ]
-        c.table("edge").insert(edge_rows).execute()
+            for file_id, sym in ready
+        ])
+        key_to_id.update((row["stable_key"], row["symbol_id"]) for row in saved)
+        pending = waiting
 
-    # Findings (need individual IDs for finding_symbol junction)
-    for finding in output.findings:
-        f_res = c.table("finding").insert({
+    symbols = [sym for file in output.files for sym in file.symbols]
+    _insert_all("signature_item", [
+        {
+            "symbol_id": key_to_id[sym.stable_key],
+            "role": item.role,
+            "name": item.name,
+            "type": item.type,
+            "position": item.position,
+        }
+        for sym in symbols
+        for item in sym.signature
+    ])
+    _insert_all("metric", [
+        {"symbol_id": key_to_id[sym.stable_key], "name": name, "value": value}
+        for sym in symbols
+        for name, value in sym.metrics.items()
+    ])
+    _insert_all("edge", [
+        {
+            "source_symbol_id": key_to_id[e.source_key],
+            "target_symbol_id": key_to_id[e.target_key] if e.target_key else None,
+            "kind": e.kind,
+            "target_reference": e.target_reference,
+            "resolution": e.resolution,
+            "confidence": e.confidence,
+            "line": e.line,
+            "details": e.details,
+        }
+        for e in output.edges
+    ])
+    findings = _insert_all("finding", [
+        {
             "run_id": run_id,
-            "type": finding.type,
-            "severity": finding.severity,
-            "certainty": finding.certainty,
-            "description": finding.description,
-        }).execute()
-        finding_id = f_res.data[0]["finding_id"]
+            "type": f.type,
+            "severity": f.severity,
+            "certainty": f.certainty,
+            "description": f.description,
+            "details": f.details,
+        }
+        for f in output.findings
+    ])
+    _insert_all("finding_symbol", [
+        {"finding_id": row["finding_id"], "symbol_id": key_to_id[key]}
+        for row, f in zip(findings, output.findings)
+        for key in sorted(set(f.symbol_keys))
+    ])
 
-        if finding.symbol_keys:
-            c.table("finding_symbol").insert([
-                {"finding_id": finding_id, "symbol_id": key_to_id[k]}
-                for k in sorted(set(finding.symbol_keys))
-                if k in key_to_id
-            ]).execute()
-
-    c.table("analysis_run").update({"status": "done"}).eq("run_id", run_id).execute()
+    _client().table("analysis_run").update({
+        "status": "done",
+        "algorithm": output.algorithm,
+        "algorithm_version": output.version,
+        "summary": output.summary,
+    }).eq("run_id", run_id).execute()
 
 
 def get_run(run_id: int) -> dict | None:
@@ -365,85 +406,86 @@ def get_run(run_id: int) -> dict | None:
     if get_project(result["project_id"]) is None:
         return None
 
-    files_res = c.table("file").select("file_id, path, language, content_hash").eq("run_id", run_id).order("file_id").execute()
-    result["files"] = [dict(r) for r in files_res.data]
-    file_ids = [f["file_id"] for f in files_res.data]
+    files = _select_all(
+        "file", "file_id, path, language, content_hash, parse_error", "file_id",
+        lambda q: q.eq("run_id", run_id),
+    )
+    result["files"] = files
+    file_path = {f["file_id"]: f["path"] for f in files}
 
-    symbols = []
-    if file_ids:
-        sym_res = c.table("symbol").select(
-            "symbol_id, stable_key, name, kind, file_id, parent_symbol_id"
-        ).in_("file_id", file_ids).order("symbol_id").execute()
+    rows = _select_in(
+        "symbol",
+        "symbol_id, stable_key, name, kind, file_id, parent_symbol_id,"
+        " start_line, end_line, docstring, fingerprint, details",
+        "symbol_id", "file_id", list(file_path),
+    )
+    rows.sort(key=lambda r: (r["file_id"], r.get("start_line") or 0, r["symbol_id"]))  # source order
+    keys: dict[int, str] = {r["symbol_id"]: r["stable_key"] for r in rows}
+    symbol_ids = list(keys)
 
-        # Build stable_key lookup and file_id → path lookup
-        file_path = {f["file_id"]: f["path"] for f in files_res.data}
-        sym_id_to_key: dict[int, str] = {s["symbol_id"]: s["stable_key"] for s in sym_res.data}
-        sym_ids = [s["symbol_id"] for s in sym_res.data]
+    metrics: dict[int, dict] = {}
+    for m in _select_in("metric", "metric_id, symbol_id, name, value", "metric_id", "symbol_id", symbol_ids):
+        metrics.setdefault(m["symbol_id"], {})[m["name"]] = m["value"]
+    signatures: dict[int, list] = {}
+    for item in _select_in(
+        "signature_item", "item_id, symbol_id, role, name, type, position", "item_id",
+        "symbol_id", symbol_ids,
+    ):
+        signatures.setdefault(item["symbol_id"], []).append(
+            {k: item[k] for k in ("role", "name", "type", "position")}
+        )
 
-        # Fetch metrics and signature_items in batch
-        metrics_map: dict[int, dict] = {}
-        sig_map: dict[int, list] = {}
-        if sym_ids:
-            metrics_res = c.table("metric").select("symbol_id, name, value").in_("symbol_id", sym_ids).execute()
-            for m in metrics_res.data:
-                metrics_map.setdefault(m["symbol_id"], {})[m["name"]] = m["value"]
+    result["symbols"] = [
+        {
+            "stable_key": r["stable_key"],
+            "name": r["name"],
+            "kind": r["kind"],
+            "file": file_path.get(r["file_id"], ""),
+            "parent_key": keys.get(r.get("parent_symbol_id")),
+            "start_line": r.get("start_line"),
+            "end_line": r.get("end_line"),
+            "docstring": r.get("docstring"),
+            "fingerprint": r.get("fingerprint"),
+            "details": r.get("details"),
+            "metrics": metrics.get(r["symbol_id"], {}),
+            "signature": signatures.get(r["symbol_id"], []),
+        }
+        for r in rows
+    ]
 
-            sig_res = c.table("signature_item").select(
-                "symbol_id, role, name, type, position"
-            ).in_("symbol_id", sym_ids).order("item_id").execute()
-            for item in sig_res.data:
-                sig_map.setdefault(item["symbol_id"], []).append({
-                    "role": item["role"], "name": item["name"],
-                    "type": item["type"], "position": item["position"],
-                })
+    result["edges"] = [
+        {
+            "source": keys[e["source_symbol_id"]],
+            "target": keys.get(e["target_symbol_id"]),
+            "kind": e["kind"],
+            "target_reference": e["target_reference"],
+            "resolution": e["resolution"],
+            "confidence": e["confidence"],
+            "line": e.get("line"),
+            "details": e.get("details"),
+        }
+        for e in _select_in(
+            "edge",
+            "edge_id, source_symbol_id, target_symbol_id, kind, target_reference, resolution,"
+            " confidence, line, details",
+            "edge_id", "source_symbol_id", symbol_ids,
+        )
+    ]
 
-        for s in sym_res.data:
-            sid = s["symbol_id"]
-            parent_id = s.get("parent_symbol_id")
-            symbols.append({
-                "stable_key": s["stable_key"],
-                "name": s["name"],
-                "kind": s["kind"],
-                "file": file_path.get(s["file_id"], ""),
-                "parent_key": sym_id_to_key.get(parent_id) if parent_id else None,
-                "metrics": metrics_map.get(sid, {}),
-                "signature": sig_map.get(sid, []),
-            })
-
-        # Edges (source must be one of this run's symbols)
-        edges_res = c.table("edge").select(
-            "source_symbol_id, target_symbol_id, kind, target_reference, resolution, confidence"
-        ).in_("source_symbol_id", sym_ids).execute()
-        result["edges"] = [
-            {
-                "source": sym_id_to_key.get(e["source_symbol_id"], ""),
-                "target": sym_id_to_key.get(e["target_symbol_id"]) if e["target_symbol_id"] else None,
-                "kind": e["kind"],
-                "target_reference": e["target_reference"],
-                "resolution": e["resolution"],
-                "confidence": e["confidence"],
-            }
-            for e in edges_res.data
-        ]
-    else:
-        result["edges"] = []
-
-    result["symbols"] = symbols
-
-    # Findings
-    findings_res = c.table("finding").select(
-        "finding_id, type, severity, certainty, description"
-    ).eq("run_id", run_id).order("finding_id").execute()
-    findings = []
-    for f in findings_res.data:
-        fid = f["finding_id"]
-        fs_res = c.table("finding_symbol").select(
-            "symbol_id"
-        ).eq("finding_id", fid).execute()
-        sym_keys = [sym_id_to_key.get(r["symbol_id"], "") for r in fs_res.data if r["symbol_id"] in sym_id_to_key]
-        findings.append({**f, "symbols": sym_keys})
-    result["findings"] = findings
-
+    findings = _select_all(
+        "finding", "finding_id, type, severity, certainty, description, details", "finding_id",
+        lambda q: q.eq("run_id", run_id),
+    )
+    finding_symbols: dict[int, list[str]] = {}
+    for link in _select_in(
+        "finding_symbol", "finding_id, symbol_id", "finding_id,symbol_id",
+        "finding_id", [f["finding_id"] for f in findings],
+    ):
+        if link["symbol_id"] in keys:
+            finding_symbols.setdefault(link["finding_id"], []).append(keys[link["symbol_id"]])
+    result["findings"] = [
+        {**f, "symbols": finding_symbols.get(f["finding_id"], [])} for f in findings
+    ]
     return result
 
 

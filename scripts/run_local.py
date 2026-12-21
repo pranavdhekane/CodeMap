@@ -53,7 +53,7 @@ def main() -> None:
     # Import after setting RUN_LOCAL so module-level DB init uses SQLite.
     from backend.app.main import app
     # Explicit imports ensure PyInstaller bundles and registers analyzers when frozen.
-    from backend.core.analyzers import basic_algo_1, file_stats  # noqa: F401
+    from backend.core.analyzers import basic_algo_1, basic_algo_2, file_stats  # noqa: F401
 
     port = _pick_port()
     url = f"http://{HOST}:{port}"

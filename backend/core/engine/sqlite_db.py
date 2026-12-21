@@ -4,6 +4,7 @@ Tables: project, analysis_run, file, symbol, signature_item, metric, edge,
 finding, finding_symbol.
 """
 
+import json
 import os
 import sqlite3
 import sys
@@ -112,6 +113,32 @@ def init_db() -> None:
     _ensure_column(conn, "analysis_run", "trigger_source", "TEXT NOT NULL DEFAULT 'manual'")
     _ensure_column(conn, "analysis_run", "git_ref", "TEXT")
     _ensure_column(conn, "analysis_run", "event_name", "TEXT")
+    # Mirrors backend/migrations/002_algorithm_details.sql (JSON is stored as text).
+    for table, columns in {
+        "analysis_run": {"algorithm": "TEXT", "algorithm_version": "TEXT", "summary": "TEXT"},
+        "file": {"parse_error": "TEXT"},
+        "symbol": {
+            "start_line": "INTEGER", "end_line": "INTEGER", "docstring": "TEXT",
+            "fingerprint": "TEXT", "details": "TEXT",
+        },
+        "edge": {"line": "INTEGER", "details": "TEXT"},
+        "finding": {"details": "TEXT"},
+    }.items():
+        for column, definition in columns.items():
+            _ensure_column(conn, table, column, definition)
+    conn.executescript(
+        """
+        CREATE INDEX IF NOT EXISTS idx_file_run ON file (run_id);
+        CREATE INDEX IF NOT EXISTS idx_symbol_file ON symbol (file_id);
+        CREATE INDEX IF NOT EXISTS idx_symbol_parent ON symbol (parent_symbol_id);
+        CREATE INDEX IF NOT EXISTS idx_signature_item_symbol ON signature_item (symbol_id);
+        CREATE INDEX IF NOT EXISTS idx_metric_symbol ON metric (symbol_id);
+        CREATE INDEX IF NOT EXISTS idx_edge_source ON edge (source_symbol_id);
+        CREATE INDEX IF NOT EXISTS idx_edge_target ON edge (target_symbol_id);
+        CREATE INDEX IF NOT EXISTS idx_finding_run ON finding (run_id);
+        CREATE INDEX IF NOT EXISTS idx_finding_symbol_symbol ON finding_symbol (symbol_id);
+        """
+    )
     conn.commit()
     conn.close()
 
@@ -174,7 +201,7 @@ def _attach_project_runs_meta(conn: sqlite3.Connection, project: dict) -> dict:
     project_id = project["project_id"]
     rows = conn.execute(
         "SELECT run_id, project_id, status, scanned_at, commit_hash,"
-        " branch, trigger_source, git_ref, event_name"
+        " branch, trigger_source, git_ref, event_name, algorithm, algorithm_version"
         " FROM analysis_run WHERE project_id = ? ORDER BY run_id DESC",
         (project_id,),
     ).fetchall()
@@ -315,7 +342,7 @@ def list_runs(project_id: int) -> list[dict]:
     conn = _connect()
     rows = conn.execute(
         "SELECT run_id, project_id, status, scanned_at, commit_hash,"
-        " branch, trigger_source, git_ref, event_name"
+        " branch, trigger_source, git_ref, event_name, algorithm, algorithm_version"
         " FROM analysis_run WHERE project_id = ? ORDER BY run_id DESC",
         (project_id,),
     ).fetchall()
@@ -341,15 +368,18 @@ def save_results(run_id: int, output) -> None:
 
         for file in output.files:
             cur = conn.execute(
-                "INSERT INTO file (run_id, path, language, content_hash) VALUES (?, ?, ?, ?)",
-                (run_id, file.path, file.language, file.content_hash),
+                "INSERT INTO file (run_id, path, language, content_hash, parse_error)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (run_id, file.path, file.language, file.content_hash, file.parse_error),
             )
             file_id = cur.lastrowid
 
             for sym in file.symbols:
                 cur = conn.execute(
-                    "INSERT INTO symbol (file_id, stable_key, name, kind) VALUES (?, ?, ?, ?)",
-                    (file_id, sym.stable_key, sym.name, sym.kind),
+                    "INSERT INTO symbol (file_id, stable_key, name, kind, start_line, end_line,"
+                    " docstring, fingerprint, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (file_id, sym.stable_key, sym.name, sym.kind, sym.start_line, sym.end_line,
+                     sym.docstring, sym.fingerprint, _dumps(sym.details)),
                 )
                 symbol_id = cur.lastrowid
                 key_to_id[sym.stable_key] = symbol_id
@@ -378,17 +408,19 @@ def save_results(run_id: int, output) -> None:
             target_id = key_to_id[edge.target_key] if edge.target_key else None
             conn.execute(
                 "INSERT INTO edge (source_symbol_id, target_symbol_id, kind,"
-                " target_reference, resolution, confidence) VALUES (?, ?, ?, ?, ?, ?)",
+                " target_reference, resolution, confidence, line, details)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (key_to_id[edge.source_key], target_id, edge.kind,
-                 edge.target_reference, edge.resolution, edge.confidence),
+                 edge.target_reference, edge.resolution, edge.confidence, edge.line,
+                 _dumps(edge.details)),
             )
 
         for finding in output.findings:
             cur = conn.execute(
-                "INSERT INTO finding (run_id, type, severity, certainty, description)"
-                " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO finding (run_id, type, severity, certainty, description, details)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
                 (run_id, finding.type, finding.severity, finding.certainty,
-                 finding.description),
+                 finding.description, _dumps(finding.details)),
             )
             for key in sorted(set(finding.symbol_keys)):
                 conn.execute(
@@ -396,13 +428,25 @@ def save_results(run_id: int, output) -> None:
                     (cur.lastrowid, key_to_id[key]),
                 )
 
-        conn.execute("UPDATE analysis_run SET status = 'done' WHERE run_id = ?", (run_id,))
+        conn.execute(
+            "UPDATE analysis_run SET status = 'done', algorithm = ?, algorithm_version = ?,"
+            " summary = ? WHERE run_id = ?",
+            (output.algorithm, output.version, _dumps(output.summary), run_id),
+        )
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
+
+
+def _loads(value: str | None):
+    return json.loads(value) if value else None
+
+
+def _dumps(value) -> str | None:
+    return None if value is None else json.dumps(value, ensure_ascii=False)
 
 
 def get_run(run_id: int) -> dict | None:
@@ -413,63 +457,74 @@ def get_run(run_id: int) -> dict | None:
         conn.close()
         return None
     result = dict(run)
+    result["summary"] = _loads(result["summary"])
 
     result["files"] = [
         dict(r)
         for r in conn.execute(
-            "SELECT file_id, path, language, content_hash FROM file"
+            "SELECT file_id, path, language, content_hash, parse_error FROM file"
             " WHERE run_id = ? ORDER BY file_id", (run_id,))
     ]
 
+    metrics: dict[int, dict] = {}
+    for r in conn.execute(
+        "SELECT m.symbol_id, m.name, m.value FROM metric m"
+        " JOIN symbol s ON s.symbol_id = m.symbol_id JOIN file f ON f.file_id = s.file_id"
+        " WHERE f.run_id = ? ORDER BY m.metric_id", (run_id,)):
+        metrics.setdefault(r["symbol_id"], {})[r["name"]] = r["value"]
+
+    signatures: dict[int, list] = {}
+    for r in conn.execute(
+        "SELECT i.symbol_id, i.role, i.name, i.type, i.position FROM signature_item i"
+        " JOIN symbol s ON s.symbol_id = i.symbol_id JOIN file f ON f.file_id = s.file_id"
+        " WHERE f.run_id = ? ORDER BY i.item_id", (run_id,)):
+        item = dict(r)
+        signatures.setdefault(item.pop("symbol_id"), []).append(item)
+
     symbols = []
     for r in conn.execute(
-        "SELECT s.symbol_id, s.stable_key, s.name, s.kind, f.path AS file,"
+        "SELECT s.symbol_id, s.stable_key, s.name, s.kind, s.start_line, s.end_line,"
+        " s.docstring, s.fingerprint, s.details, f.path AS file,"
         " p.stable_key AS parent_key FROM symbol s"
         " JOIN file f ON f.file_id = s.file_id"
         " LEFT JOIN symbol p ON p.symbol_id = s.parent_symbol_id"
-        " WHERE f.run_id = ? ORDER BY s.symbol_id", (run_id,)):
+        " WHERE f.run_id = ? ORDER BY s.file_id, s.start_line, s.symbol_id", (run_id,)):
         sym = dict(r)
-        sym["metrics"] = {
-            m["name"]: m["value"]
-            for m in conn.execute(
-                "SELECT name, value FROM metric WHERE symbol_id = ? ORDER BY metric_id",
-                (sym["symbol_id"],))
-        }
-        sym["signature"] = [
-            dict(i)
-            for i in conn.execute(
-                "SELECT role, name, type, position FROM signature_item"
-                " WHERE symbol_id = ? ORDER BY item_id", (sym["symbol_id"],))
-        ]
-        del sym["symbol_id"]
+        symbol_id = sym.pop("symbol_id")
+        sym["details"] = _loads(sym["details"])
+        sym["metrics"] = metrics.get(symbol_id, {})
+        sym["signature"] = signatures.get(symbol_id, [])
         symbols.append(sym)
     result["symbols"] = symbols
 
     result["edges"] = [
-        dict(r)
+        {**dict(r), "details": _loads(r["details"])}
         for r in conn.execute(
             "SELECT s.stable_key AS source, t.stable_key AS target, e.kind,"
-            " e.target_reference, e.resolution, e.confidence FROM edge e"
+            " e.target_reference, e.resolution, e.confidence, e.line, e.details FROM edge e"
             " JOIN symbol s ON s.symbol_id = e.source_symbol_id"
             " JOIN file f ON f.file_id = s.file_id"
             " LEFT JOIN symbol t ON t.symbol_id = e.target_symbol_id"
             " WHERE f.run_id = ? ORDER BY e.edge_id", (run_id,))
     ]
 
-    findings = []
+    finding_symbols: dict[int, list] = {}
     for r in conn.execute(
-        "SELECT finding_id, type, severity, certainty, description FROM finding"
-        " WHERE run_id = ? ORDER BY finding_id", (run_id,)):
-        finding = dict(r)
-        finding["symbols"] = [
-            x["stable_key"]
-            for x in conn.execute(
-                "SELECT s.stable_key FROM finding_symbol fs"
-                " JOIN symbol s ON s.symbol_id = fs.symbol_id"
-                " WHERE fs.finding_id = ? ORDER BY s.symbol_id", (finding["finding_id"],))
-        ]
-        findings.append(finding)
-    result["findings"] = findings
+        "SELECT fs.finding_id, s.stable_key FROM finding_symbol fs"
+        " JOIN finding f ON f.finding_id = fs.finding_id"
+        " JOIN symbol s ON s.symbol_id = fs.symbol_id"
+        " WHERE f.run_id = ? ORDER BY s.symbol_id", (run_id,)):
+        finding_symbols.setdefault(r["finding_id"], []).append(r["stable_key"])
+    result["findings"] = [
+        {
+            **dict(r),
+            "details": _loads(r["details"]),
+            "symbols": finding_symbols.get(r["finding_id"], []),
+        }
+        for r in conn.execute(
+            "SELECT finding_id, type, severity, certainty, description, details FROM finding"
+            " WHERE run_id = ? ORDER BY finding_id", (run_id,))
+    ]
 
     conn.close()
     return result
