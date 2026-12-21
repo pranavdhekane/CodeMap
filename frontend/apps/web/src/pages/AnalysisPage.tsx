@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react"
+import { lazy, Suspense, useState, useEffect, useMemo } from "react"
 import {
   ArrowLeft,
   Download,
@@ -12,16 +12,19 @@ import { Button } from "@workspace/ui/components/button"
 import { PageShell } from "@/components/PageShell"
 import { ConfirmModal } from "@/components/ConfirmModal"
 import { ErrorBanner } from "@/components/ErrorBanner"
-import { GraphChamber } from "@/sections/Analysis/GraphChamber"
-import {
-  FindingsTab,
-  ModulesTab,
-  SymbolsTab,
-} from "@/sections/Analysis/AnalysisTabs"
+import { OverviewTab } from "@/sections/Analysis/OverviewTab"
+import { FindingsTab } from "@/sections/Analysis/FindingsTab"
+import { ModulesTab } from "@/sections/Analysis/ModulesTab"
+import { SymbolsTab } from "@/sections/Analysis/SymbolsTab"
+import { ChangesTab } from "@/sections/Analysis/ChangesTab"
+import { buildGuide } from "@/sections/Analysis/guideMarkdown"
+import type { GraphMode } from "@/sections/Analysis/graphModel"
+import { buildRunIndex } from "@/sections/Analysis/runIndex"
 import { isLocalMode } from "@/config/mode"
 import {
   formatRepoDisplay,
   formatTriggerLabel,
+  pluralize,
   sanitizeFilename,
 } from "@/utils/format"
 import {
@@ -37,6 +40,13 @@ import {
   formatRelativeTime,
 } from "@/api/projects"
 
+// The graph library is large, so it only loads with the Graph tab.
+const GraphChamber = lazy(() =>
+  import("@/sections/Analysis/GraphChamber").then((m) => ({
+    default: m.GraphChamber,
+  }))
+)
+
 interface AnalysisPageProps {
   projectId?: string | null
   onNavigateDashboard: () => void
@@ -46,7 +56,26 @@ interface AnalysisPageProps {
   onSignOut?: () => void
 }
 
-type TabType = "graph" | "findings" | "modules" | "symbols"
+type TabType =
+  "overview" | "graph" | "findings" | "modules" | "symbols" | "changes"
+
+const SEARCH_LABELS: Partial<Record<TabType, string>> = {
+  graph: "Find in graph",
+  findings: "Filter findings",
+  modules: "Filter files",
+  symbols: "Filter symbols",
+}
+
+function downloadFile(name: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }))
+  const a = document.createElement("a")
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
 
 export function AnalysisPage({
   projectId,
@@ -70,12 +99,12 @@ export function AnalysisPage({
   const [isDeleting, setIsDeleting] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<TabType>("graph")
-  const [graphMode, setGraphMode] = useState<"import" | "call">("import")
+  const [activeTab, setActiveTab] = useState<TabType>("overview")
+  const [graphMode, setGraphMode] = useState<GraphMode>("import")
   const [searchQuery, setSearchQuery] = useState("")
-  const [severityFilter, setSeverityFilter] = useState<string>("all")
-  const [symbolKindFilter, setSymbolKindFilter] = useState<string>("all")
-  const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null)
+  const [openSymbolKey, setOpenSymbolKey] = useState<string | null>(null)
+  const [graphFocusKey, setGraphFocusKey] = useState<string | null>(null)
+  const [findingType, setFindingType] = useState("all")
 
   useEffect(() => {
     if (typeof document !== "undefined" && project?.name) {
@@ -152,7 +181,8 @@ export function AnalysisPage({
     try {
       const selected = await fetchAnalysisRun(runId)
       setRun(selected)
-      setSelectedNodeKey(null)
+      setGraphFocusKey(null)
+      setOpenSymbolKey(null)
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to load selected run"
@@ -182,7 +212,8 @@ export function AnalysisPage({
       if (nextRunId) {
         const nextRun = await fetchAnalysisRun(nextRunId)
         setRun(nextRun)
-        setSelectedNodeKey(null)
+        setGraphFocusKey(null)
+        setOpenSymbolKey(null)
       }
     } catch (err: unknown) {
       setErrorMessage(
@@ -191,6 +222,31 @@ export function AnalysisPage({
     } finally {
       setIsRefreshing(false)
     }
+  }
+
+  const runIndex = useMemo(() => (run ? buildRunIndex(run) : null), [run])
+
+  const openSymbol = (key: string) => {
+    setOpenSymbolKey(key)
+    setActiveTab("modules")
+  }
+
+  const showInGraph = (key: string) => {
+    setGraphFocusKey(key)
+    setSearchQuery("")
+    setActiveTab("graph")
+  }
+
+  const openFindings = (type: string) => {
+    setFindingType(type)
+    setSearchQuery("")
+    setActiveTab("findings")
+  }
+
+  const openGraph = () => {
+    setGraphFocusKey(null)
+    setGraphMode("import")
+    setActiveTab("graph")
   }
 
   const totalLoc = useMemo(() => {
@@ -216,50 +272,15 @@ export function AnalysisPage({
     [run]
   )
 
+  const highSeverityCount = useMemo(
+    () => run?.findings.filter((f) => f.severity === "high").length ?? 0,
+    [run]
+  )
+
   const cycleCount = useMemo(
     () => run?.findings.filter((f) => f.type.includes("cycle")).length ?? 0,
     [run]
   )
-
-  const filteredFindings = useMemo(() => {
-    if (!run) return []
-    return run.findings.filter((f) => {
-      if (severityFilter !== "all" && f.severity !== severityFilter)
-        return false
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim()
-        return (
-          f.description.toLowerCase().includes(q) ||
-          f.type.toLowerCase().includes(q) ||
-          f.symbols.some((s) => s.toLowerCase().includes(q))
-        )
-      }
-      return true
-    })
-  }, [run, severityFilter, searchQuery])
-
-  const filteredSymbols = useMemo(() => {
-    if (!run) return []
-    return run.symbols.filter((s) => {
-      if (symbolKindFilter !== "all" && s.kind !== symbolKindFilter)
-        return false
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim()
-        return (
-          s.name.toLowerCase().includes(q) ||
-          s.stable_key.toLowerCase().includes(q)
-        )
-      }
-      return true
-    })
-  }, [run, symbolKindFilter, searchQuery])
-
-  const filteredFiles = useMemo(() => {
-    if (!run) return []
-    if (!searchQuery.trim()) return run.files
-    const q = searchQuery.toLowerCase().trim()
-    return run.files.filter((f) => f.path.toLowerCase().includes(q))
-  }, [run, searchQuery])
 
   const confirmDeleteProject = async () => {
     if (!project || isDeleting) return
@@ -279,17 +300,20 @@ export function AnalysisPage({
 
   const handleExportJson = () => {
     if (!run || !project) return
-    const blob = new Blob([JSON.stringify({ project, run }, null, 2)], {
-      type: "application/json",
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `codemap-${sanitizeFilename(project.name)}-run-${run.run_id}.json`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
+    downloadFile(
+      `codemap-${sanitizeFilename(project.name)}-run-${run.run_id}.json`,
+      JSON.stringify({ project, run }, null, 2),
+      "application/json"
+    )
+  }
+
+  const handleDownloadGuide = () => {
+    if (!run?.summary || !project) return
+    downloadFile(
+      `codemap-${sanitizeFilename(project.name)}-guide.md`,
+      buildGuide(project, run),
+      "text/markdown"
+    )
   }
 
   return (
@@ -330,9 +354,22 @@ export function AnalysisPage({
             </Button>
           )}
 
+          {run?.summary && (
+            <Button
+              variant="outline"
+              size="sm"
+              title="A readable summary of this project to keep or share"
+              onClick={handleDownloadGuide}
+            >
+              <Download className="size-3.5" />
+              <span>Download guide (.md)</span>
+            </Button>
+          )}
+
           <Button
             variant="outline"
             size="sm"
+            title="All results as data, for other tools"
             onClick={handleExportJson}
             disabled={!run}
           >
@@ -358,7 +395,7 @@ export function AnalysisPage({
             Loading project analysis…
           </span>
         </div>
-      ) : run && project ? (
+      ) : run && runIndex && project ? (
         <>
           <header className="border-b border-hairline pb-8">
             <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
@@ -374,16 +411,17 @@ export function AnalysisPage({
                     {project.description}
                   </p>
                 )}
-                {project.repo_url && project.repo_url.startsWith("https://") && (
-                  <a
-                    href={project.repo_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block border-b border-hairline-strong font-mono text-xs text-muted-foreground transition-colors hover:border-accent hover:text-accent"
-                  >
-                    {formatRepoDisplay(project.repo_url)} ↗
-                  </a>
-                )}
+                {project.repo_url &&
+                  project.repo_url.startsWith("https://") && (
+                    <a
+                      href={project.repo_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block border-b border-hairline-strong font-mono text-xs text-muted-foreground transition-colors hover:border-accent hover:text-accent"
+                    >
+                      {formatRepoDisplay(project.repo_url)} ↗
+                    </a>
+                  )}
               </div>
 
               {/* Run History & Branch Refresh Controls */}
@@ -400,9 +438,12 @@ export function AnalysisPage({
                   >
                     {runs.map((r) => {
                       const br = r.branch || "HEAD"
-                      const sha = r.commit_hash ? r.commit_hash.slice(0, 7) : "—"
+                      const sha = r.commit_hash
+                        ? r.commit_hash.slice(0, 7)
+                        : "—"
                       const trig = formatTriggerLabel(r.trigger_source)
-                      const statusNote = r.status === "done" ? "" : ` [${r.status}]`
+                      const statusNote =
+                        r.status === "done" ? "" : ` [${r.status}]`
                       return (
                         <option
                           key={r.run_id}
@@ -491,34 +532,42 @@ export function AnalysisPage({
             {/* 5-KPI Metric Bar */}
             <div className="mt-7 grid grid-cols-2 gap-6 border-t border-hairline pt-6 sm:grid-cols-3 lg:grid-cols-5">
               <div>
-                <span className="text-xs text-muted-foreground">Files</span>
+                <span className="text-sm text-muted-foreground">Files</span>
                 <div className="mt-1.5 font-sans text-2xl font-bold text-ink tabular-nums">
                   {run.files.length}
                 </div>
-                <div className="font-mono text-xs text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   {totalLoc.toLocaleString()} lines
                 </div>
               </div>
 
               <div>
-                <span className="text-xs text-muted-foreground">Symbols</span>
+                <span className="text-sm text-muted-foreground">Symbols</span>
                 <div className="mt-1.5 font-sans text-2xl font-bold text-ink tabular-nums">
                   {run.symbols.length}
                 </div>
-                <div className="font-mono text-xs text-muted-foreground">
-                  {functionCount} fn · {classCount} cls
+                <div className="text-xs text-muted-foreground">
+                  {pluralize(functionCount, "function")},{" "}
+                  {pluralize(classCount, "class", "classes")}
                 </div>
               </div>
 
               <div>
-                <span className="text-xs text-muted-foreground">Edges</span>
+                <span className="text-sm text-muted-foreground">
+                  Connections
+                </span>
                 <div className="mt-1.5 font-sans text-2xl font-bold text-ink tabular-nums">
                   {run.edges.length}
                 </div>
+                {run.summary && (
+                  <div className="text-xs text-muted-foreground">
+                    {run.summary.resolution.percent}% of calls followed
+                  </div>
+                )}
               </div>
 
               <div>
-                <span className="text-xs text-muted-foreground">Cycles</span>
+                <span className="text-sm text-muted-foreground">Cycles</span>
                 <div
                   className={`mt-1.5 font-sans text-2xl font-bold tabular-nums ${
                     cycleCount > 0 ? "text-accent" : "text-ink"
@@ -526,12 +575,18 @@ export function AnalysisPage({
                 >
                   {cycleCount}
                 </div>
+                <div className="text-xs text-muted-foreground">
+                  code that depends on itself
+                </div>
               </div>
 
               <div className="col-span-2 sm:col-span-1">
-                <span className="text-xs text-muted-foreground">Findings</span>
+                <span className="text-sm text-muted-foreground">Findings</span>
                 <div className="mt-1.5 font-sans text-2xl font-bold text-ink tabular-nums">
                   {run.findings.length}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {highSeverityCount} high severity
                 </div>
               </div>
             </div>
@@ -542,10 +597,12 @@ export function AnalysisPage({
             <div className="flex flex-wrap items-center gap-5 font-sans text-sm font-medium">
               {(
                 [
+                  ["overview", "Overview"],
                   ["graph", "Graph"],
                   ["findings", `Findings (${run.findings.length})`],
                   ["modules", `Modules (${run.files.length})`],
                   ["symbols", `Symbols (${run.symbols.length})`],
+                  ["changes", "Changes"],
                 ] as const
               ).map(([tab, label]) => (
                 <button
@@ -553,7 +610,9 @@ export function AnalysisPage({
                   type="button"
                   onClick={() => {
                     setActiveTab(tab)
-                    if (tab === "graph") setSelectedNodeKey(null)
+                    if (tab === "graph") setGraphFocusKey(null)
+                    if (tab === "findings") setFindingType("all")
+                    if (tab === "modules") setOpenSymbolKey(null)
                   }}
                   className={`-mb-[9px] cursor-pointer pb-2.5 transition-colors ${
                     activeTab === tab
@@ -566,47 +625,88 @@ export function AnalysisPage({
               ))}
             </div>
 
-            <div className="relative flex min-w-[260px] items-center">
-              <Search className="pointer-events-none absolute left-3 z-10 size-4 text-muted-foreground" />
-              <input
-                type="search"
-                aria-label="Filter analysis results"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter graph, findings, modules, symbols…"
-                className="w-full py-1.5 pr-3 pl-9 font-sans text-xs text-ink placeholder:text-muted-foreground"
-              />
-            </div>
+            {SEARCH_LABELS[activeTab] && (
+              <div className="relative flex min-w-[260px] items-center">
+                <Search className="pointer-events-none absolute left-3 z-10 size-4 text-muted-foreground" />
+                <input
+                  type="search"
+                  aria-label={SEARCH_LABELS[activeTab]}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={`${SEARCH_LABELS[activeTab]}…`}
+                  className="w-full py-1.5 pr-3 pl-9 font-sans text-sm text-ink placeholder:text-muted-foreground"
+                />
+              </div>
+            )}
           </div>
 
-          {activeTab === "graph" && (
-            <GraphChamber
+          {activeTab === "overview" && (
+            <OverviewTab
               run={run}
-              graphMode={graphMode}
-              onGraphModeChange={setGraphMode}
-              searchQuery={searchQuery}
-              selectedNodeKey={selectedNodeKey}
-              onSelectNode={setSelectedNodeKey}
+              index={runIndex}
+              onOpenSymbol={openSymbol}
+              onOpenFindings={openFindings}
+              onOpenGraph={openGraph}
             />
+          )}
+
+          {activeTab === "graph" && (
+            <Suspense
+              fallback={
+                <p className="mt-6 bg-canvas-bg p-12 text-center text-sm text-canvas-muted">
+                  Loading graph…
+                </p>
+              }
+            >
+              <GraphChamber
+                run={run}
+                index={runIndex}
+                graphMode={graphMode}
+                onGraphModeChange={setGraphMode}
+                focusKey={graphFocusKey}
+                onFocusChange={setGraphFocusKey}
+                searchQuery={searchQuery}
+                onOpenSymbol={openSymbol}
+              />
+            </Suspense>
           )}
 
           {activeTab === "findings" && (
             <FindingsTab
-              findings={filteredFindings}
-              severityFilter={severityFilter}
-              onSeverityChange={setSeverityFilter}
+              findings={run.findings}
+              type={findingType}
+              onTypeChange={setFindingType}
+              searchQuery={searchQuery}
+              onOpenSymbol={openSymbol}
             />
           )}
 
           {activeTab === "modules" && (
-            <ModulesTab files={filteredFiles} symbols={run.symbols} />
+            <ModulesTab
+              files={run.files}
+              index={runIndex}
+              searchQuery={searchQuery}
+              openKey={openSymbolKey}
+              onOpenSymbol={openSymbol}
+              onClose={() => setOpenSymbolKey(null)}
+              onShowInGraph={showInGraph}
+            />
           )}
 
           {activeTab === "symbols" && (
             <SymbolsTab
-              symbols={filteredSymbols}
-              symbolKindFilter={symbolKindFilter}
-              onKindChange={setSymbolKindFilter}
+              symbols={run.symbols}
+              searchQuery={searchQuery}
+              onOpenSymbol={openSymbol}
+            />
+          )}
+
+          {activeTab === "changes" && (
+            <ChangesTab
+              run={run}
+              runs={runs}
+              index={runIndex}
+              onOpenSymbol={openSymbol}
             />
           )}
 

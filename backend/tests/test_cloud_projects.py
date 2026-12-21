@@ -27,6 +27,7 @@ class MemoryQuery:
         self.payload = None
         self.ordering = None
         self.maximum = None
+        self.window = None
 
     def select(self, *args, **kwargs):
         return self
@@ -41,6 +42,10 @@ class MemoryQuery:
 
     def order(self, key, desc=False):
         self.ordering = (key, desc)
+        return self
+
+    def range(self, start, end):
+        self.window = (start, end + 1)
         return self
 
     def limit(self, maximum):
@@ -81,6 +86,8 @@ class MemoryQuery:
             if self.ordering:
                 key, desc = self.ordering
                 result.sort(key=lambda row: row[key], reverse=desc)
+            if self.window is not None:
+                result = result[slice(*self.window)]
             if self.maximum is not None:
                 result = result[:self.maximum]
         return SimpleNamespace(data=[dict(r) for r in result], count=len(result))

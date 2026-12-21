@@ -27,6 +27,14 @@ def normalize_repo_url(repo_url: str) -> str:
     return cleaned.lower()
 
 
+def doc_summary(docstring: str | None, limit: int = 160) -> str | None:
+    """First paragraph of a docstring on one line, cut at `limit` characters."""
+    if not docstring or not docstring.strip():
+        return None
+    text = " ".join(docstring.strip().split("\n\n")[0].split())
+    return text if len(text) <= limit else text[: limit - 3].rsplit(" ", 1)[0] + "..."
+
+
 def build_project_runs_meta(
     project: dict,
     rows: list[dict],

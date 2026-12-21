@@ -14,8 +14,9 @@
 @theme inline {
   --font-sans: "Space Grotesk Variable", sans-serif;
   --font-serif: "Newsreader", serif;
-  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Monaco,
-    Consolas, "Liberation Mono", "Courier New", monospace;
+  /* The app uses only the two fonts above. `font-mono`, `code` and `pre` mark code in the
+     markup but look like the rest of the text. */
+  --font-mono: var(--font-sans);
   --color-paper: var(--editorial-paper);
   --color-ink: var(--editorial-ink);
   --color-hairline: var(--editorial-hairline);

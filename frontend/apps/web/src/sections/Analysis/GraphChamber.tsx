@@ -1,386 +1,454 @@
-import { useMemo } from "react"
-import { Info } from "lucide-react"
-import type { AnalysisRunDetails, RunSymbol } from "@/api/projects"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
-  buildCircularGraph,
-  GRAPH_VIEWBOX_HEIGHT,
-  GRAPH_VIEWBOX_WIDTH,
-} from "./graphLayout"
+  ArrowLeft,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Scan,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react"
+import type { AnalysisRunDetails } from "@/api/projects"
+import { pluralize } from "@/utils/format"
+import { GraphCanvas, type GraphCanvasHandle } from "./GraphCanvas"
+import { GraphInspector } from "./GraphInspector"
+import {
+  buildColoring,
+  buildGraph,
+  buildRelations,
+  EXPAND_LIMIT,
+  neighboursOf,
+  RELATION_LABELS,
+  shortName,
+  startingNodes,
+  type GraphMode,
+  type RelationKind,
+} from "./graphModel"
+import type { RunIndex } from "./runIndex"
+
+const GRAPH_MODES: {
+  mode: GraphMode
+  label: string
+  unit: string
+  help: string
+  colors: string
+}[] = [
+  {
+    mode: "import",
+    label: "Modules",
+    unit: "modules",
+    help: "Each circle is a file. An arrow points from a file to one it imports.",
+    colors: "Package",
+  },
+  {
+    mode: "call",
+    label: "Functions",
+    unit: "functions",
+    help: "Each circle is a function. An arrow points from the caller to the function it calls.",
+    colors: "Module",
+  },
+  {
+    mode: "class",
+    label: "Classes",
+    unit: "classes",
+    help: "Each circle is a class. An arrow points from a class to the one it inherits from.",
+    colors: "Module",
+  },
+]
 
 interface GraphChamberProps {
   run: AnalysisRunDetails
-  graphMode: "import" | "call"
-  onGraphModeChange: (mode: "import" | "call") => void
+  index: RunIndex
+  graphMode: GraphMode
+  onGraphModeChange: (mode: GraphMode) => void
+  /** Show only this symbol and what it is connected to. */
+  focusKey: string | null
+  onFocusChange: (key: string | null) => void
   searchQuery: string
-  selectedNodeKey: string | null
-  onSelectNode: (key: string | null) => void
+  onOpenSymbol: (key: string) => void
 }
 
-export function GraphChamber({
+export function GraphChamber(props: GraphChamberProps) {
+  const { run, graphMode, focusKey } = props
+  // A new view starts over with its own nodes, positions and selection.
+  return <GraphView key={`${run.run_id}|${graphMode}|${focusKey}`} {...props} />
+}
+
+function GraphView({
   run,
+  index,
   graphMode,
   onGraphModeChange,
+  focusKey,
+  onFocusChange,
   searchQuery,
-  selectedNodeKey,
-  onSelectNode,
+  onOpenSymbol,
 }: GraphChamberProps) {
+  const [addedKeys, setAddedKeys] = useState<string[]>([])
+  const [selectedKey, setSelectedKey] = useState(focusKey)
+  const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<RelationKind>>(
+    new Set()
+  )
+  const [notice, setNotice] = useState("")
+  const canvasRef = useRef<GraphCanvasHandle>(null)
+  const { ref: chamberRef, isFullscreen, toggle } = useFullscreen()
+
+  const relations = useMemo(() => buildRelations(run, index), [run, index])
+  const start = useMemo(() => {
+    if (!focusKey) return startingNodes(run, graphMode, relations)
+    const all = neighboursOf(focusKey, relations)
+    return {
+      keys: [focusKey, ...all.slice(0, EXPAND_LIMIT)],
+      total: all.length + 1,
+      unconnected: [],
+    }
+  }, [run, graphMode, focusKey, relations])
+  const colorOf = useMemo(
+    () => buildColoring(graphMode, focusKey, start.keys, index),
+    [graphMode, focusKey, start, index]
+  )
   const graph = useMemo(
-    () => buildCircularGraph(run, graphMode),
-    [run, graphMode]
+    () =>
+      buildGraph(
+        [...start.keys, ...addedKeys],
+        relations,
+        hiddenKinds,
+        colorOf,
+        index
+      ),
+    [start, addedKeys, relations, hiddenKinds, colorOf, index]
+  )
+  const visibleKeys = useMemo(
+    () => new Set(graph.nodes.map((n) => n.id)),
+    [graph.nodes]
   )
 
-  const symbolByKey = useMemo(() => {
-    return new Map<string, RunSymbol>(run.symbols.map((s) => [s.stable_key, s]))
-  }, [run.symbols])
+  const query = searchQuery.trim().toLowerCase()
+  const matches = useMemo(
+    () =>
+      query
+        ? new Set(
+            graph.nodes
+              .filter((n) => n.id.toLowerCase().includes(query))
+              .map((n) => n.id)
+          )
+        : null,
+    [graph.nodes, query]
+  )
 
-  const selectedNodeSymbol = selectedNodeKey
-    ? (symbolByKey.get(selectedNodeKey) ?? null)
-    : null
-
-  const selectedConnections = useMemo(() => {
-    if (!selectedNodeSymbol) return []
-    return run.edges.filter(
-      (e) =>
-        e.source === selectedNodeSymbol.stable_key ||
-        e.target === selectedNodeSymbol.stable_key
+  const expand = (key: string) => {
+    const hidden = neighboursOf(key, relations).filter(
+      (k) => !visibleKeys.has(k)
     )
-  }, [run.edges, selectedNodeSymbol])
+    const added = hidden.slice(0, EXPAND_LIMIT)
+    setAddedKeys((keys) => [...keys, ...added])
+    setSelectedKey(key)
+    setNotice(
+      hidden.length === 0
+        ? `Everything connected to ${shortName(key)} is already shown.`
+        : added.length < hidden.length
+          ? `Added ${added.length} of ${hidden.length} hidden neighbours of ${shortName(key)}. Expand again for more.`
+          : `Added ${pluralize(added.length, "neighbour")} of ${shortName(key)}.`
+    )
+  }
 
-  const normalizedQuery = searchQuery.trim().toLowerCase()
-  const matchingNodeIds = useMemo(() => {
-    if (!normalizedQuery) return null
-    const matches = new Set<string>()
-    for (const node of graph.nodes) {
-      if (
-        node.data.name.toLowerCase().includes(normalizedQuery) ||
-        node.fullKey.toLowerCase().includes(normalizedQuery)
-      ) {
-        matches.add(node.id)
-      }
-    }
-    return matches
-  }, [graph.nodes, normalizedQuery])
+  /** Select a symbol, drawing it first if it is not in the graph yet. */
+  const goTo = (key: string) => {
+    if (!visibleKeys.has(key)) setAddedKeys((keys) => [...keys, key])
+    setSelectedKey(key)
+  }
+
+  const hiddenUnconnected = start.unconnected.filter(
+    (key) => !visibleKeys.has(key)
+  )
+  const mode = GRAPH_MODES.find((m) => m.mode === graphMode)!
+  const selectedSymbol = selectedKey
+    ? index.symbolByKey.get(selectedKey)
+    : undefined
+  const hasLoops = graph.edges.some((e) => e.inLoop)
+  const hasDeferred = graph.edges.some((e) => e.isDeferred)
 
   return (
-    <div className="mt-6 flex flex-col overflow-hidden bg-canvas-bg text-canvas-ink">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-canvas-hairline bg-canvas-panel px-4 py-2.5 font-mono text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              onGraphModeChange("import")
-              onSelectNode(null)
-            }}
-            className={`cursor-pointer border px-2.5 py-1 transition-colors ${
-              graphMode === "import"
-                ? "border-canvas-accent/60 bg-canvas-accent/15 text-canvas-ink"
-                : "border-transparent text-canvas-muted hover:text-canvas-ink"
-            }`}
-          >
-            Import graph
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onGraphModeChange("call")
-              onSelectNode(null)
-            }}
-            className={`cursor-pointer border px-2.5 py-1 transition-colors ${
-              graphMode === "call"
-                ? "border-canvas-accent/60 bg-canvas-accent/15 text-canvas-ink"
-                : "border-transparent text-canvas-muted hover:text-canvas-ink"
-            }`}
-          >
-            Call graph
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 text-canvas-muted tabular-nums">
-          {matchingNodeIds !== null && (
-            <span className="text-canvas-accent">
-              {matchingNodeIds.size} match{matchingNodeIds.size === 1 ? "" : "es"}
-            </span>
+    <div
+      ref={chamberRef}
+      className="mt-6 flex flex-col overflow-hidden bg-canvas-bg text-sm text-canvas-ink"
+    >
+      <div className="space-y-2 border-b border-canvas-hairline bg-canvas-panel px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {focusKey ? (
+            <button
+              type="button"
+              onClick={() => onFocusChange(null)}
+              className="flex cursor-pointer items-center gap-2 text-canvas-muted hover:text-canvas-ink"
+            >
+              <ArrowLeft className="size-4" />
+              Whole graph
+            </button>
+          ) : (
+            <div role="group" aria-label="What to show" className="flex gap-2">
+              {GRAPH_MODES.map(({ mode, label }) => (
+                <Toggle
+                  key={mode}
+                  isOn={graphMode === mode}
+                  onClick={() => onGraphModeChange(mode)}
+                >
+                  {label}
+                </Toggle>
+              ))}
+            </div>
           )}
-          <span>
-            {graph.isCapped
-              ? `Showing ${graph.nodes.length} of ${graph.totalAvailable} functions`
-              : `${graph.nodes.length} nodes`}{" "}
-            · {graph.edges.length} edges
+          <span className="text-canvas-muted tabular-nums">
+            {matches && `${pluralize(matches.size, "match", "matches")} · `}
+            {graphCount(graph.nodes.length, start, focusKey, mode.unit)}
+            {" · "}
+            {pluralize(graph.edges.length, "relationship")}
           </span>
         </div>
+        <p className="text-canvas-muted">
+          {focusKey ? (
+            <>
+              Everything connected to{" "}
+              <span className="font-mono break-all text-canvas-ink">
+                {focusKey}
+              </span>
+              .
+            </>
+          ) : (
+            mode.help
+          )}{" "}
+          Click a circle for details, double-click to add its neighbours, drag
+          to move it.
+        </p>
       </div>
 
-      {/* Canvas & Inspector */}
-      <div className="grid min-h-[520px] grid-cols-1 lg:grid-cols-12">
-        <div className="bg-canvas-grid relative flex items-center justify-center overflow-hidden bg-canvas-bg p-4 lg:col-span-8">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-canvas-hairline px-4 py-2.5 text-xs text-canvas-muted">
+        <span>{focusKey ? "Type" : mode.colors}:</span>
+        {graph.groups.map((g) => (
+          <span key={g.name} className="flex items-center gap-1.5">
+            <span
+              className="size-3 shrink-0 rounded-full border"
+              style={{ backgroundColor: g.color, borderColor: g.border }}
+            />
+            <span className="text-canvas-ink">{g.name}</span>
+            <span className="tabular-nums">{g.count}</span>
+          </span>
+        ))}
+        {hasLoops && (
+          <span className="flex items-center gap-1.5">
+            <span className="w-5 border-t-4 border-[#6b6b74]" /> called in a
+            loop
+          </span>
+        )}
+        {hasDeferred && (
+          <span className="flex items-center gap-1.5">
+            <span className="w-5 border-t-2 border-dashed border-[#6b6b74]" />{" "}
+            not imported at load time
+          </span>
+        )}
+        {hiddenUnconnected.length > 0 && (
+          <Toggle
+            isOn={false}
+            onClick={() =>
+              setAddedKeys((keys) => [...keys, ...hiddenUnconnected])
+            }
+          >
+            Add {hiddenUnconnected.length} without connections
+          </Toggle>
+        )}
+        {graph.relationCounts.size > 1 && (
+          <div
+            role="group"
+            aria-label="Relationships to show"
+            className="flex flex-wrap gap-2"
+          >
+            {[...graph.relationCounts].map(([kind, count]) => (
+              <Toggle
+                key={kind}
+                isOn={!hiddenKinds.has(kind)}
+                onClick={() =>
+                  setHiddenKinds((hidden) => {
+                    const next = new Set(hidden)
+                    if (!next.delete(kind)) next.add(kind)
+                    return next
+                  })
+                }
+              >
+                {RELATION_LABELS[kind]} {count}
+              </Toggle>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px]">
+        <div
+          className={`relative overflow-hidden ${isFullscreen ? "min-h-[50vh]" : "h-[440px] lg:h-[720px]"}`}
+        >
           {graph.nodes.length === 0 ? (
-            <div className="z-10 font-mono text-xs text-canvas-muted">
-              No graph nodes available for this view.
-            </div>
+            <p className="flex h-full items-center justify-center text-canvas-muted">
+              This project has no {mode.unit}.
+            </p>
           ) : (
-            <svg
-              viewBox={`0 0 ${GRAPH_VIEWBOX_WIDTH} ${GRAPH_VIEWBOX_HEIGHT}`}
-              className="h-full max-h-[540px] w-full"
-            >
-              <defs>
-                <marker
-                  id="arrow"
-                  viewBox="0 0 10 10"
-                  refX="18"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path
-                    d="M 0 0 L 10 5 L 0 10 z"
-                    fill="var(--canvas-accent)"
-                    opacity="0.75"
-                  />
-                </marker>
-              </defs>
-
-              {graph.edges.map((edge, idx) => {
-                const isConnected =
-                  selectedNodeKey &&
-                  (edge.source.id === selectedNodeKey ||
-                    edge.target.id === selectedNodeKey)
-                const dimmedBySearch =
-                  matchingNodeIds !== null &&
-                  !matchingNodeIds.has(edge.source.id) &&
-                  !matchingNodeIds.has(edge.target.id)
-                const opacity = selectedNodeKey
-                  ? isConnected
-                    ? 1
-                    : 0.2
-                  : dimmedBySearch
-                    ? 0.15
-                    : 0.85
-
-                return (
-                  <line
-                    key={idx}
-                    x1={edge.source.x}
-                    y1={edge.source.y}
-                    x2={edge.target.x}
-                    y2={edge.target.y}
-                    stroke={
-                      isConnected
-                        ? "var(--canvas-accent)"
-                        : "var(--canvas-hairline)"
-                    }
-                    strokeWidth={isConnected ? 2 : 1.25}
-                    strokeDasharray={
-                      edge.kind === "inherits" ? "4 3" : undefined
-                    }
-                    markerEnd="url(#arrow)"
-                    opacity={opacity}
-                  />
-                )
-              })}
-
-              {graph.nodes.map((node) => {
-                const isSelected = selectedNodeKey === node.id
-                const matchesSearch =
-                  matchingNodeIds === null || matchingNodeIds.has(node.id)
-                return (
-                  <g
-                    key={node.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Inspect ${node.fullKey}`}
-                    aria-pressed={isSelected}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault()
-                        onSelectNode(node.id)
-                      }
-                    }}
-                    transform={`translate(${node.x}, ${node.y})`}
-                    onClick={() => onSelectNode(node.id)}
-                    opacity={isSelected || matchesSearch ? 1 : 0.28}
-                    className="cursor-pointer outline-none"
-                  >
-                    <title>{node.fullKey}</title>
-                    <circle
-                      r={isSelected ? 9 : 6}
-                      fill={
-                        isSelected || (matchingNodeIds !== null && matchesSearch)
-                          ? "var(--canvas-accent)"
-                          : "var(--canvas-gold)"
-                      }
-                      stroke={
-                        isSelected ? "var(--canvas-ink)" : "var(--canvas-bg)"
-                      }
-                      strokeWidth={2}
-                    />
-                    <text
-                      x={node.labelX}
-                      y={4}
-                      textAnchor={node.textAnchor}
-                      fill={
-                        isSelected || (matchingNodeIds !== null && matchesSearch)
-                          ? "var(--canvas-ink)"
-                          : "var(--canvas-muted)"
-                      }
-                      fontSize="12"
-                      fontFamily="var(--font-mono)"
-                      fontWeight={isSelected ? "500" : "400"}
-                    >
-                      {node.label}
-                    </text>
-                  </g>
-                )
-              })}
-            </svg>
+            <GraphCanvas
+              ref={canvasRef}
+              nodes={graph.nodes}
+              edges={graph.edges}
+              selectedKey={selectedKey}
+              matches={matches}
+              wheelZooms={isFullscreen}
+              onSelect={setSelectedKey}
+              onExpand={expand}
+            />
           )}
+          <div className="absolute right-3 bottom-3 flex flex-col border border-canvas-hairline bg-canvas-panel">
+            <Control
+              label="Zoom in"
+              onClick={() => canvasRef.current?.zoomBy(1.3)}
+            >
+              <ZoomIn />
+            </Control>
+            <Control
+              label="Zoom out"
+              onClick={() => canvasRef.current?.zoomBy(1 / 1.3)}
+            >
+              <ZoomOut />
+            </Control>
+            <Control
+              label="Fit to view"
+              onClick={() => canvasRef.current?.fit()}
+            >
+              <Scan />
+            </Control>
+            {addedKeys.length > 0 && (
+              <Control
+                label="Remove added nodes"
+                onClick={() => {
+                  setAddedKeys([])
+                  setSelectedKey(focusKey)
+                  setNotice("")
+                }}
+              >
+                <RotateCcw />
+              </Control>
+            )}
+            <Control
+              label={isFullscreen ? "Leave full screen" : "Full screen"}
+              onClick={toggle}
+            >
+              {isFullscreen ? <Minimize2 /> : <Maximize2 />}
+            </Control>
+          </div>
+          <p
+            role="status"
+            className="pointer-events-none absolute bottom-3 left-4 max-w-[70%] text-xs text-canvas-muted"
+          >
+            {notice || (
+              <span className="pointer-coarse:hidden">
+                {isFullscreen ? "Scroll to zoom" : "Ctrl + scroll to zoom"}
+              </span>
+            )}
+          </p>
         </div>
 
-        {/* Inspector Sidebar */}
-        <aside className="flex flex-col border-t border-canvas-hairline bg-canvas-panel p-5 font-sans text-xs text-canvas-ink lg:col-span-4 lg:border-t-0 lg:border-l">
-          <div className="mb-4 flex items-center justify-between border-b border-canvas-hairline pb-2.5">
-            <span className="text-xs font-medium text-canvas-muted">
-              Node inspector
-            </span>
-            {selectedNodeKey && (
-              <button
-                type="button"
-                onClick={() => onSelectNode(null)}
-                className="cursor-pointer font-mono text-xs text-canvas-muted hover:text-canvas-ink"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-
-          {selectedNodeSymbol ? (
-            <div className="space-y-4">
-              <div>
-                <span className="text-xs text-canvas-muted">Identifier</span>
-                <h4 className="mt-0.5 font-mono text-sm font-medium break-all text-canvas-ink">
-                  {selectedNodeSymbol.name}
-                </h4>
-                <p className="mt-0.5 font-mono text-xs break-all text-canvas-muted">
-                  {selectedNodeSymbol.stable_key}
-                </p>
-              </div>
-
-              <div>
-                <span className="text-xs text-canvas-muted">Kind &amp; file</span>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  <span className="border border-canvas-gold/40 bg-canvas-gold/10 px-1.5 py-0.5 font-mono text-xs text-canvas-gold">
-                    {selectedNodeSymbol.kind}
-                  </span>
-                  <span className="font-mono text-xs break-all text-canvas-muted">
-                    {selectedNodeSymbol.file || "—"}
-                  </span>
-                </div>
-              </div>
-
-              {selectedNodeSymbol.metrics &&
-                Object.keys(selectedNodeSymbol.metrics).length > 0 && (
-                  <div>
-                    <span className="text-xs text-canvas-muted">Metrics</span>
-                    <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
-                      {Object.entries(selectedNodeSymbol.metrics).map(
-                        ([k, v]) => (
-                          <div
-                            key={k}
-                            className="border border-canvas-hairline bg-canvas-bg p-2 font-mono"
-                          >
-                            <span className="text-canvas-muted">{k}:</span>{" "}
-                            <span className="font-medium text-canvas-ink tabular-nums">
-                              {v}
-                            </span>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  </div>
-                )}
-
-              {selectedNodeSymbol.signature &&
-                selectedNodeSymbol.signature.length > 0 && (
-                  <div>
-                    <span className="text-xs text-canvas-muted">Signature</span>
-                    <div className="mt-1.5 space-y-1 font-mono">
-                      {selectedNodeSymbol.signature.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between border-b border-canvas-hairline py-1 text-xs"
-                        >
-                          <span className="text-canvas-muted">
-                            {item.role === "return" ? "returns" : item.name}:
-                          </span>
-                          <span className="text-canvas-accent">
-                            {item.type || "Any"}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-              <div>
-                <span className="text-xs text-canvas-muted">
-                  Connections ({selectedConnections.length})
-                </span>
-                <div className="mt-1.5 max-h-44 space-y-1 overflow-y-auto font-mono text-xs text-canvas-muted">
-                  {selectedConnections.length === 0 ? (
-                    <p className="py-1 text-canvas-muted">None recorded.</p>
-                  ) : (
-                    selectedConnections.map((edge, idx) => {
-                      const isOutgoing =
-                        edge.source === selectedNodeSymbol.stable_key
-                      const otherKey = isOutgoing ? edge.target : edge.source
-                      const label =
-                        otherKey || edge.target_reference || "unresolved"
-                      const canJump = Boolean(otherKey && symbolByKey.has(otherKey))
-                      const arrowLabel = isOutgoing ? "Outgoing" : "Incoming"
-                      return (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between gap-2 border border-canvas-hairline bg-canvas-bg p-1.5"
-                        >
-                          {canJump ? (
-                            <button
-                              type="button"
-                              onClick={() => onSelectNode(otherKey!)}
-                              title={`${arrowLabel}: jump to ${otherKey}`}
-                              className="cursor-pointer truncate text-left text-canvas-ink hover:text-canvas-accent"
-                            >
-                              {isOutgoing ? "→" : "←"} {label}
-                            </button>
-                          ) : (
-                            <span
-                              title={arrowLabel}
-                              className="truncate text-canvas-muted"
-                            >
-                              {isOutgoing ? "→" : "←"} {label}
-                            </span>
-                          )}
-                          <span className="shrink-0 text-canvas-accent">
-                            {edge.kind}
-                          </span>
-                        </div>
-                      )
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-1 flex-col items-center justify-center py-16 text-center text-canvas-muted">
-              <Info className="mb-2.5 size-5" strokeWidth={1.5} />
-              <p className="max-w-[210px] font-sans text-sm leading-relaxed">
-                Select any node in the graph to inspect its metrics and
-                connections.
-              </p>
-            </div>
-          )}
-        </aside>
+        <GraphInspector
+          symbol={selectedSymbol}
+          nodes={graph.nodes}
+          matches={matches}
+          index={index}
+          focusKey={focusKey}
+          hasExpandedLayout={isFullscreen}
+          onSelect={setSelectedKey}
+          onGoTo={goTo}
+          onExpand={expand}
+          onFocus={onFocusChange}
+          onOpenSymbol={onOpenSymbol}
+        />
       </div>
     </div>
+  )
+}
+
+function graphCount(
+  shown: number,
+  start: { keys: string[]; total: number },
+  focusKey: string | null,
+  unit: string
+): string {
+  if (start.keys.length === start.total || shown > start.keys.length) {
+    return focusKey || shown > start.keys.length
+      ? pluralize(shown, "node")
+      : `${shown} ${unit}`
+  }
+  return focusKey
+    ? `Showing ${shown - 1} of ${start.total - 1} connected symbols`
+    : `Showing the ${shown} most connected of ${start.total.toLocaleString()} ${unit}`
+}
+
+function useFullscreen() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  useEffect(() => {
+    const update = () =>
+      setIsFullscreen(
+        document.fullscreenElement !== null &&
+          document.fullscreenElement === ref.current
+      )
+    document.addEventListener("fullscreenchange", update)
+    return () => document.removeEventListener("fullscreenchange", update)
+  }, [])
+  const toggle = () => {
+    const change = document.fullscreenElement
+      ? document.exitFullscreen()
+      : ref.current?.requestFullscreen()
+    // Browsers may refuse (e.g. inside a frame); the graph still works in the page.
+    change?.catch(() => undefined)
+  }
+  return { ref, isFullscreen, toggle }
+}
+
+function Toggle({
+  isOn,
+  onClick,
+  children,
+}: {
+  isOn: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={isOn}
+      onClick={onClick}
+      className={`cursor-pointer border px-2.5 py-1 transition-colors ${
+        isOn
+          ? "border-canvas-accent/60 bg-canvas-accent/15 text-canvas-ink"
+          : "border-canvas-hairline text-canvas-muted hover:text-canvas-ink"
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function Control({
+  label,
+  onClick,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="cursor-pointer p-2 text-canvas-muted transition-colors hover:text-canvas-ink [&_svg]:size-4"
+    >
+      {children}
+    </button>
   )
 }

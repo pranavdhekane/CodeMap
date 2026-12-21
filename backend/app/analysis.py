@@ -24,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..core import analyzers  # noqa: F401  (imports every algorithm so they register)
 from ..core import engine
+from ..core.analyzers._run_diff import diff_runs
 from ..core.engine import db
 from ..core.engine._db_common import normalize_repo_url
 from ..core.engine.registry import get_algorithm
@@ -43,6 +44,7 @@ router = APIRouter(prefix="/api")
 db.init_db()
 
 _API_KEY_PREFIX = "cm_"
+DEFAULT_ALGORITHM = "basic_algo_2"
 
 
 def _hash_api_key(raw_key: str) -> str:
@@ -112,12 +114,12 @@ class GitProjectRequest(BaseModel):
     repo: str = Field(min_length=1, max_length=500)
     name: str | None = Field(default=None, max_length=200)
     description: str | None = None
-    algorithm: str = "basic_algo_1"
+    algorithm: str = DEFAULT_ALGORITHM
 
 
 class RefreshProjectRequest(BaseModel):
     branch: str | None = Field(default=None, max_length=200)
-    algorithm: str = "basic_algo_1"
+    algorithm: str = DEFAULT_ALGORITHM
     set_default_branch: bool = False
 
 
@@ -130,7 +132,7 @@ class LocalProjectRequest(BaseModel):
     path: str = Field(min_length=1, max_length=1000)
     name: str | None = Field(default=None, max_length=200)
     description: str | None = None
-    algorithm: str = "basic_algo_1"
+    algorithm: str = DEFAULT_ALGORITHM
 
 
 class AnalyzeRequest(BaseModel):
@@ -274,7 +276,7 @@ async def upload_project_zip(
     file: UploadFile = File(...),
     name: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
-    algorithm: Annotated[str, Form()] = "basic_algo_1",
+    algorithm: Annotated[str, Form()] = DEFAULT_ALGORITHM,
     user: User = None,
 ) -> dict[str, Any]:
     """Upload a project archive as a .zip, analyze its AST, and store ONLY the analysis.
@@ -488,7 +490,7 @@ async def ci_analyze(
     commit_hash: Annotated[str | None, Form()] = None,
     git_ref: Annotated[str | None, Form()] = None,
     event_name: Annotated[str | None, Form()] = None,
-    algorithm: Annotated[str, Form()] = "basic_algo_1",
+    algorithm: Annotated[str, Form()] = DEFAULT_ALGORITHM,
 ) -> dict[str, Any]:
     """Trigger a project analysis from GitHub Actions using a cloud API key.
 
@@ -683,7 +685,7 @@ def seed_demo_project(user: User) -> dict[str, Any]:
         description="Demo eCommerce architecture with payment cycles, caching, and recursion",
         repo_url=None,
     )
-    engine.run_now("basic_algo_1", proj_id, {"project_path": os.path.abspath(demo_path)})
+    engine.run_now(DEFAULT_ALGORITHM, proj_id, {"project_path": os.path.abspath(demo_path)})
     project = db.get_project(proj_id)
     if project is None:
         raise HTTPException(status_code=500, detail="Failed to retrieve seeded project")
@@ -724,3 +726,26 @@ def get_run(run_id: int, user: User) -> dict[str, Any]:
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
     return run
+
+
+@router.get("/runs/{run_id}/diff")
+def get_run_diff(run_id: int, user: User, against: int | None = None) -> dict[str, Any]:
+    """What changed since an earlier run (default: the previous completed run, same branch first)."""
+    run = db.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if against is None:
+        earlier = [
+            r
+            for r in db.list_runs(run["project_id"])  # newest first
+            if r["status"] == "done" and r["run_id"] < run_id
+        ]
+        same_branch = [r for r in earlier if r.get("branch") == run.get("branch")]
+        candidates = same_branch or earlier
+        if not candidates:
+            return {"against": None, "diff": None}
+        against = candidates[0]["run_id"]
+    base = db.get_run(against)
+    if base is None or base["project_id"] != run["project_id"]:
+        raise HTTPException(status_code=404, detail="Run to compare with not found")
+    return {"against": against, "diff": diff_runs(base, run)}
