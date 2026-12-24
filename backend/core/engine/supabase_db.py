@@ -2,12 +2,15 @@
 
 import os
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from datetime import datetime, timezone
 
-from supabase import Client, create_client
+from supabase import Client, ClientOptions, create_client
 
 from ._db_common import build_project_runs_meta, doc_summary, normalize_repo_url, utc_now_iso
+from ._http import shared_http_client
 
 _UUID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE
@@ -19,6 +22,7 @@ def _uuid(val: str | None) -> str | None:
     return val if (val and _UUID_RE.match(val)) else None
 
 _client_cache: Client | None = None
+_client_lock = threading.Lock()
 _current_user_id: ContextVar[str | None] = ContextVar("current_user_id", default=None)
 
 
@@ -40,21 +44,26 @@ def _require_user_id() -> str:
 
 def _client() -> Client:
     global _client_cache
-    if _client_cache is None:
-        url = os.getenv("SUPABASE_URL", "").strip()
-        key = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
-        if not url or not key:
-            raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY must be set")
-        _client_cache = create_client(url, key)
-    return _client_cache
+    with _client_lock:
+        if _client_cache is None:
+            url = os.getenv("SUPABASE_URL", "").strip()
+            key = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
+            if not url or not key:
+                raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY must be set")
+            _client_cache = create_client(
+                url, key, options=ClientOptions(httpx_client=shared_http_client())
+            )
+        return _client_cache
 
 
 _now = utc_now_iso
 _normalize_repo_url = normalize_repo_url
 
 _PAGE = 1000  # Supabase returns at most 1,000 rows per request by default
-_ID_CHUNK = 200  # ids per `in` filter, which travels in the URL
+_ID_CHUNK = 80  # ids per `in` filter: short URLs, and usually one page of rows per chunk
+_DELETE_CHUNK = 200  # deletes return no pages, so bigger batches are cheaper
 _INSERT_CHUNK = 500
+_WORKERS = 8  # requests sent at the same time
 
 # Everything but `summary` (it holds the dossier): lists only need the counts inside it.
 _RUN_LIST_COLUMNS = (
@@ -65,6 +74,17 @@ _RUN_LIST_COLUMNS = (
 
 def _chunks(items: list, size: int):
     return (items[i:i + size] for i in range(0, len(items), size))
+
+
+def _parallel(*jobs) -> list:
+    """Run independent jobs at the same time; results in order. Waits for all, then raises any error.
+
+    Jobs run in other threads, so they must not read the user context."""
+    if len(jobs) < 2:
+        return [job() for job in jobs]
+    with ThreadPoolExecutor(max_workers=_WORKERS) as pool:
+        futures = [pool.submit(job) for job in jobs]
+    return [future.result() for future in futures]
 
 
 def _select_all(table: str, columns: str, order: str, apply_filter) -> list[dict]:
@@ -82,16 +102,22 @@ def _select_all(table: str, columns: str, order: str, apply_filter) -> list[dict
 
 
 def _select_in(table: str, columns: str, order: str, key: str, ids: list[int]) -> list[dict]:
-    return [
-        row
+    pages = _parallel(*(
+        lambda c=chunk: _select_all(table, columns, order, lambda q: q.in_(key, c))
         for chunk in _chunks(ids, _ID_CHUNK)
-        for row in _select_all(table, columns, order, lambda q, c=chunk: q.in_(key, c))
-    ]
+    ))
+    return [row for page in pages for row in page]
 
 
 def _delete_in(table: str, key: str, ids: list[int]) -> None:
-    for chunk in _chunks(ids, _ID_CHUNK):
+    for chunk in _chunks(ids, _DELETE_CHUNK):
         _client().table(table).delete().in_(key, chunk).execute()
+
+
+def _insert_only(table: str, rows: list[dict]) -> None:
+    """Insert in batches without sending the saved rows back."""
+    for chunk in _chunks(rows, _INSERT_CHUNK):
+        _client().table(table).insert(chunk, returning="minimal").execute()
 
 
 def _insert_all(table: str, rows: list[dict]) -> list[dict]:
@@ -186,6 +212,15 @@ def create_project(
     return res.data[0]["project_id"]
 
 
+def _owns_project(project_id: int) -> bool:
+    """Whether the project exists and belongs to the current user (without loading its runs)."""
+    res = (
+        _client().table("project").select("project_id")
+        .eq("project_id", project_id).eq("user_id", _require_user_id()).execute()
+    )
+    return bool(res.data)
+
+
 def get_project(project_id: int) -> dict | None:
     c = _client()
     res = c.table("project").select("*").eq("project_id", project_id).eq("user_id", _require_user_id()).execute()
@@ -223,11 +258,22 @@ def list_projects() -> list[dict]:
     c = _client()
     query = c.table("project").select("*").eq("user_id", _require_user_id()).order("project_id", desc=True)
     res = query.execute()
-    return [_attach_project_runs_meta(dict(row)) for row in res.data]
+    # One query for the runs of every project, not one per project.
+    runs: dict[int, list[dict]] = {row["project_id"]: [] for row in res.data}
+    for run in _select_in("analysis_run", _RUN_LIST_COLUMNS, "run_id", "project_id", list(runs)):
+        runs[run["project_id"]].append(run)
+    return [
+        build_project_runs_meta(
+            dict(row),
+            sorted(runs[row["project_id"]], key=lambda r: r["run_id"], reverse=True),
+            _summarize_run,
+        )
+        for row in res.data
+    ]
 
 
 def delete_project(project_id: int) -> bool:
-    if get_project(project_id) is None:
+    if not _owns_project(project_id):
         return False
     c = _client()
 
@@ -240,10 +286,12 @@ def delete_project(project_id: int) -> bool:
         # Children are saved after their parents, so newest first never breaks parent_symbol_id.
         symbol_ids = sorted((x["symbol_id"] for x in symbols), reverse=True)
 
-        _delete_in("finding_symbol", "symbol_id", symbol_ids)
-        _delete_in("edge", "source_symbol_id", symbol_ids)
-        _delete_in("signature_item", "symbol_id", symbol_ids)
-        _delete_in("metric", "symbol_id", symbol_ids)
+        _parallel(
+            lambda: _delete_in("finding_symbol", "symbol_id", symbol_ids),
+            lambda: _delete_in("edge", "source_symbol_id", symbol_ids),
+            lambda: _delete_in("signature_item", "symbol_id", symbol_ids),
+            lambda: _delete_in("metric", "symbol_id", symbol_ids),
+        )
         _delete_in("symbol", "symbol_id", symbol_ids)
         _delete_in("file", "file_id", file_ids)
         c.table("finding").delete().eq("run_id", run_id).execute()
@@ -264,7 +312,7 @@ def create_run(
     event_name: str | None = None,
 ) -> int:
     user_id = _require_user_id()
-    if get_project(project_id) is None:
+    if not _owns_project(project_id):
         raise ValueError("Project not found")
     c = _client()
     payload = {
@@ -283,7 +331,7 @@ def create_run(
 
 
 def list_runs(project_id: int) -> list[dict]:
-    if get_project(project_id) is None:
+    if not _owns_project(project_id):
         return []
     c = _client()
     runs_res = (
@@ -298,6 +346,11 @@ def list_runs(project_id: int) -> list[dict]:
 
 def set_status(run_id: int, status: str) -> None:
     _client().table("analysis_run").update({"status": status}).eq("run_id", run_id).execute()
+
+
+def get_run_status(run_id: int) -> str | None:
+    res = _client().table("analysis_run").select("status").eq("run_id", run_id).execute()
+    return res.data[0]["status"] if res.data else None
 
 
 def save_results(run_id: int, output) -> None:
@@ -340,7 +393,7 @@ def save_results(run_id: int, output) -> None:
         pending = waiting
 
     symbols = [sym for file in output.files for sym in file.symbols]
-    _insert_all("signature_item", [
+    signature_rows = [
         {
             "symbol_id": key_to_id[sym.stable_key],
             "role": item.role,
@@ -350,13 +403,13 @@ def save_results(run_id: int, output) -> None:
         }
         for sym in symbols
         for item in sym.signature
-    ])
-    _insert_all("metric", [
+    ]
+    metric_rows = [
         {"symbol_id": key_to_id[sym.stable_key], "name": name, "value": value}
         for sym in symbols
         for name, value in sym.metrics.items()
-    ])
-    _insert_all("edge", [
+    ]
+    edge_rows = [
         {
             "source_symbol_id": key_to_id[e.source_key],
             "target_symbol_id": key_to_id[e.target_key] if e.target_key else None,
@@ -368,8 +421,8 @@ def save_results(run_id: int, output) -> None:
             "details": e.details,
         }
         for e in output.edges
-    ])
-    findings = _insert_all("finding", [
+    ]
+    finding_rows = [
         {
             "run_id": run_id,
             "type": f.type,
@@ -379,8 +432,16 @@ def save_results(run_id: int, output) -> None:
             "details": f.details,
         }
         for f in output.findings
-    ])
-    _insert_all("finding_symbol", [
+    ]
+    # These tables only depend on the symbols, so they are saved at the same time. Batches of one
+    # table stay in order because rows are read back by id.
+    *_, findings = _parallel(
+        lambda: _insert_only("signature_item", signature_rows),
+        lambda: _insert_only("metric", metric_rows),
+        lambda: _insert_only("edge", edge_rows),
+        lambda: _insert_all("finding", finding_rows),
+    )
+    _insert_only("finding_symbol", [
         {"finding_id": row["finding_id"], "symbol_id": key_to_id[key]}
         for row, f in zip(findings, output.findings)
         for key in sorted(set(f.symbol_keys))
@@ -403,7 +464,7 @@ def get_run(run_id: int) -> dict | None:
     result = dict(run_res.data[0])
     # Authorize through the parent project, including older runs whose user_id
     # was never populated.
-    if get_project(result["project_id"]) is None:
+    if not _owns_project(result["project_id"]):
         return None
 
     files = _select_all(
@@ -423,14 +484,38 @@ def get_run(run_id: int) -> dict | None:
     keys: dict[int, str] = {r["symbol_id"]: r["stable_key"] for r in rows}
     symbol_ids = list(keys)
 
+    def load_findings() -> tuple[list[dict], list[dict]]:
+        found = _select_all(
+            "finding", "finding_id, type, severity, certainty, description, details", "finding_id",
+            lambda q: q.eq("run_id", run_id),
+        )
+        return found, _select_in(
+            "finding_symbol", "finding_id, symbol_id", "finding_id,symbol_id",
+            "finding_id", [f["finding_id"] for f in found],
+        )
+
+    metric_rows, signature_rows, edge_rows, (findings, finding_links) = _parallel(
+        lambda: _select_in(
+            "metric", "metric_id, symbol_id, name, value", "metric_id", "symbol_id", symbol_ids,
+        ),
+        lambda: _select_in(
+            "signature_item", "item_id, symbol_id, role, name, type, position", "item_id",
+            "symbol_id", symbol_ids,
+        ),
+        lambda: _select_in(
+            "edge",
+            "edge_id, source_symbol_id, target_symbol_id, kind, target_reference, resolution,"
+            " confidence, line, details",
+            "edge_id", "source_symbol_id", symbol_ids,
+        ),
+        load_findings,
+    )
+
     metrics: dict[int, dict] = {}
-    for m in _select_in("metric", "metric_id, symbol_id, name, value", "metric_id", "symbol_id", symbol_ids):
+    for m in metric_rows:
         metrics.setdefault(m["symbol_id"], {})[m["name"]] = m["value"]
     signatures: dict[int, list] = {}
-    for item in _select_in(
-        "signature_item", "item_id, symbol_id, role, name, type, position", "item_id",
-        "symbol_id", symbol_ids,
-    ):
+    for item in signature_rows:
         signatures.setdefault(item["symbol_id"], []).append(
             {k: item[k] for k in ("role", "name", "type", "position")}
         )
@@ -464,23 +549,11 @@ def get_run(run_id: int) -> dict | None:
             "line": e.get("line"),
             "details": e.get("details"),
         }
-        for e in _select_in(
-            "edge",
-            "edge_id, source_symbol_id, target_symbol_id, kind, target_reference, resolution,"
-            " confidence, line, details",
-            "edge_id", "source_symbol_id", symbol_ids,
-        )
+        for e in edge_rows
     ]
 
-    findings = _select_all(
-        "finding", "finding_id, type, severity, certainty, description, details", "finding_id",
-        lambda q: q.eq("run_id", run_id),
-    )
     finding_symbols: dict[int, list[str]] = {}
-    for link in _select_in(
-        "finding_symbol", "finding_id, symbol_id", "finding_id,symbol_id",
-        "finding_id", [f["finding_id"] for f in findings],
-    ):
+    for link in finding_links:
         if link["symbol_id"] in keys:
             finding_symbols.setdefault(link["finding_id"], []).append(keys[link["symbol_id"]])
     result["findings"] = [

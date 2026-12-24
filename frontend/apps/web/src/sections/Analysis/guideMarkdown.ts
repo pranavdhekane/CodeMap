@@ -2,6 +2,8 @@ import type {
   AnalysisRunDetails,
   ProjectItem,
   RunFinding,
+  RunSymbol,
+  SymbolDoc,
 } from "@/api/projects"
 import { formatFindingType, pluralize } from "@/utils/format"
 import { FINDING_HELP, plainDescription } from "./findingHelp"
@@ -10,14 +12,15 @@ import {
   ENTRY_LABELS,
   entryPoints,
   findingGroups,
-  firstParagraph,
   hotspots,
+  isTestFile,
   projectSummary,
   severityCounts,
   startHere,
   symbolKeyOf,
 } from "./overviewModel"
-import { symbolLocation } from "./runIndex"
+import { buildRunIndex, symbolLocation } from "./runIndex"
+import { byFolder, membersOf, summaryOf } from "./docModel"
 
 /**
  * The downloadable project guide. It has to read well both rendered and as plain text, so it
@@ -296,22 +299,88 @@ function trustSection(run: AnalysisRunDetails): string[] {
   ]
 }
 
-function fileSection(run: AnalysisRunDetails): string[] {
-  const modules = new Map(
-    run.symbols.filter((s) => s.kind === "module").map((s) => [s.file, s])
-  )
-  return [
-    "## All files",
-    "",
-    ...run.files.map((file) => {
-      if (file.parse_error) {
-        return `- ${code(file.path)}: could not be read. ${prose(file.parse_error)}`
-      }
-      const module = modules.get(file.path)
-      const about = firstParagraph(module?.docstring)
-      return `- ${code(file.path)} (${pluralize(module?.metrics.lines ?? 0, "line")})${about && `: ${prose(about)}`}`
-    }),
+/** One class or function, and what is defined inside it. */
+function symbolLines(symbol: RunSymbol, symbols: RunSymbol[]): string[] {
+  const doc = symbol.details?.doc
+  const name =
+    symbol.details?.signature ??
+    (symbol.kind === "class" ? `class ${symbol.name}` : symbol.name)
+  const about = summaryOf(symbol)
+  const facts: [string, string[] | undefined][] = [
+    [
+      "Holds",
+      doc?.attributes?.map((a) =>
+        code(a.type ? `${a.name}: ${a.type}` : a.name)
+      ),
+    ],
+    [
+      "Takes",
+      doc?.params
+        ?.filter((p) => p.about)
+        .map((p) => `${code(p.name)} (${prose(p.about!)})`),
+    ],
+    ["Gives back", doc?.returns?.map(prose)],
+    [
+      "Can fail with",
+      doc?.raises?.map(
+        (r) => code(r.type) + (r.when ? ` if ${prose(r.when)}` : "")
+      ),
+    ],
+    ["Side effects", doc?.effects?.map(prose)],
   ]
+  const lines = ["", `#### ${code(name)}`, ""]
+  if (about) lines.push(`${prose(about).replace(/\.$/, "")}.`, "")
+  lines.push(`- Where: ${code(symbolLocation(symbol))}`)
+  for (const [label, values] of facts) {
+    if (values?.length) lines.push(`- ${label}: ${values.join("; ")}`)
+  }
+  lines.push(...stepLines(doc, "What it does, in order"))
+  for (const member of membersOf(symbol.stable_key, symbols)) {
+    lines.push(...symbolLines(member, symbols))
+  }
+  return lines
+}
+
+function stepLines(doc: SymbolDoc | undefined, title: string): string[] {
+  if (!doc?.steps) return []
+  return [
+    `- ${title}:`,
+    ...doc.steps.map(
+      (step) => `${"  ".repeat(step.depth + 1)}- ${prose(step.text)}`
+    ),
+    ...(doc.more_steps
+      ? [`  - and ${pluralize(doc.more_steps, "more step")}`]
+      : []),
+  ]
+}
+
+function fileSection(run: AnalysisRunDetails): string[] {
+  const { symbolsByFile, moduleByFile } = buildRunIndex(run)
+  const lines = [
+    "## Every file explained",
+    "",
+    "What each file, class and function does. Where the authors left no notes, the text was worked out from the names and the code. Tests are only listed.",
+  ]
+  for (const [, files] of byFolder(run.files)) {
+    for (const file of files) {
+      const module = moduleByFile.get(file.path)
+      const about = summaryOf(module)
+      lines.push("", `### ${code(file.path)}`, "")
+      if (file.parse_error) {
+        lines.push(`Could not be read. ${prose(file.parse_error)}`)
+        continue
+      }
+      lines.push(about ? `${prose(about).replace(/\.$/, "")}.` : "No notes.")
+      if (!module || isTestFile(file.path)) continue
+      const start = stepLines(module.details?.doc, "When you run this file")
+      if (start.length > 0) lines.push("", ...start)
+      const symbols = symbolsByFile.get(file.path) ?? []
+      for (const member of membersOf(module.stable_key, symbols)) {
+        lines.push(...symbolLines(member, symbols))
+      }
+    }
+  }
+  return lines
 }
 
 /** Needs a run with a `summary`. */

@@ -55,6 +55,19 @@ export function getStoredToken(): string | null {
   return findStoredSession()?.access_token ?? null
 }
 
+/** Whether the stored access token is still valid for at least a minute, checked without the network. */
+export function hasFreshSession(): boolean {
+  const payload = getStoredToken()?.split(".")[1]
+  if (!payload) return false
+  try {
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
+    const { exp } = JSON.parse(json) as { exp?: number }
+    return typeof exp === "number" && exp * 1000 > Date.now() + 60_000
+  } catch {
+    return false
+  }
+}
+
 async function responseJson<T>(response: Response): Promise<T> {
   const body = (await response.json().catch(() => null)) as {
     detail?: string

@@ -210,7 +210,7 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(cloud_list[0][name], value, name)
         self.assertNotIn("summary", cloud_list[0])
 
-        with mock.patch.multiple(supabase_db, _PAGE=7, _ID_CHUNK=5):
+        with mock.patch.multiple(supabase_db, _PAGE=7, _ID_CHUNK=5, _DELETE_CHUNK=5):
             self.assertTrue(db.delete_project(project))
         self.assertFalse([t for t, rows in self.tables.items() if rows])
 

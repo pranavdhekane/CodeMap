@@ -21,6 +21,8 @@ import {
 } from "./overviewModel"
 import { Section, SeverityTag, SymbolLink, Tag } from "./parts"
 import { symbolLocation, type RunIndex } from "./runIndex"
+import { DocText } from "./SymbolDoc"
+import { summaryOf } from "./docModel"
 
 const ENTRY_ROWS = 10
 
@@ -29,6 +31,7 @@ interface OverviewTabProps {
   index: RunIndex
   onOpenSymbol: (key: string) => void
   onOpenFindings: (type: string) => void
+  onOpenDocs: () => void
   onOpenGraph: () => void
 }
 
@@ -37,6 +40,7 @@ export function OverviewTab({
   index,
   onOpenSymbol,
   onOpenFindings,
+  onOpenDocs,
   onOpenGraph,
 }: OverviewTabProps) {
   const { summary } = run
@@ -61,6 +65,7 @@ export function OverviewTab({
         run={run}
         onOpenSymbol={onOpenSymbol}
         onOpenFindings={onOpenFindings}
+        onOpenDocs={onOpenDocs}
         onOpenGraph={onOpenGraph}
       />
 
@@ -105,7 +110,9 @@ export function OverviewTab({
                 <SymbolLink symbolKey={item.module} onOpen={onOpenSymbol} />
                 <span className="ml-2 text-muted-foreground">{item.why}</span>
                 {item.summary && (
-                  <p className="mt-0.5 text-ink">{item.summary}</p>
+                  <p className="mt-0.5 text-ink">
+                    <DocText>{item.summary}</DocText>
+                  </p>
                 )}
               </div>
             </li>
@@ -122,7 +129,7 @@ export function OverviewTab({
       </Section>
 
       <EntryPoints symbols={run.symbols} onOpenSymbol={onOpenSymbol} />
-      <Flows summary={summary} onOpenSymbol={onOpenSymbol} />
+      <Flows summary={summary} index={index} onOpenSymbol={onOpenSymbol} />
       <Architecture run={run} />
       <Hotspots symbols={run.symbols} onOpenSymbol={onOpenSymbol} />
       <Attention findings={run.findings} onOpenFindings={onOpenFindings} />
@@ -149,11 +156,13 @@ function StartHere({
   run,
   onOpenSymbol,
   onOpenFindings,
+  onOpenDocs,
   onOpenGraph,
 }: {
   run: AnalysisRunDetails
   onOpenSymbol: (key: string) => void
   onOpenFindings: (type: string) => void
+  onOpenDocs: () => void
   onOpenGraph: () => void
 }) {
   const { about, firstFile, riskiest, problem } = useMemo(
@@ -186,6 +195,13 @@ function StartHere({
             </p>
           </StartRow>
         )}
+        <StartRow label="Read what the code does">
+          <TextButton onClick={onOpenDocs}>Open the code docs</TextButton>
+          <p>
+            Every file, class and function explained in plain words, step by
+            step.
+          </p>
+        </StartRow>
         <StartRow label="See the whole picture">
           <TextButton onClick={onOpenGraph}>Open the graph</TextButton>
           <p>Each circle is a file. Arrows show which file uses which.</p>
@@ -351,9 +367,11 @@ function EntryPoints({
 
 function Flows({
   summary,
+  index,
   onOpenSymbol,
 }: {
   summary: RunSummary
+  index: RunIndex
   onOpenSymbol: (key: string) => void
 }) {
   const { flows } = summary.dossier
@@ -401,6 +419,15 @@ function Flows({
                     {row.repeated && (
                       <span className="ml-2 text-muted-foreground">
                         shown above
+                      </span>
+                    )}
+                    {row.id && !row.repeated && (
+                      <span className="block text-muted-foreground">
+                        <DocText>
+                          {summaryOf(
+                            index.symbolByKey.get(symbolKeyOf(row.id))
+                          )}
+                        </DocText>
                       </span>
                     )}
                   </li>

@@ -6,7 +6,7 @@ import type { UiProject } from "@/config/content/dashboard"
 
 export { formatRelativeTime }
 
-const DEFAULT_ALGORITHM = "basic_algo_2"
+const DEFAULT_ALGORITHM = "basic_algo_3"
 
 export interface ProjectRun {
   run_id: number
@@ -247,6 +247,21 @@ export async function importLocalProject(
   return handleResponse<ProjectItem>(res)
 }
 
+export interface ChosenFolder {
+  /** Null when the user cancels. */
+  path: string | null
+  python_files: number
+}
+
+/** Opens the system's folder window. Local mode only. */
+export async function chooseLocalFolder(): Promise<ChosenFolder> {
+  const res = await fetch(`${apiBaseUrl}/local/choose-folder`, {
+    method: "POST",
+    headers: authHeaders(),
+  })
+  return handleResponse<ChosenFolder>(res)
+}
+
 export async function seedDemoProject(): Promise<ProjectItem> {
   const res = await fetch(`${apiBaseUrl}/projects/seed-demo`, {
     method: "POST",
@@ -296,7 +311,34 @@ export interface EntryPoint {
   line?: number | null
 }
 
+export interface DocStep {
+  text: string
+  depth: number
+  line: number
+  /** Project functions and classes used in this step. */
+  calls?: string[]
+}
+
+/** Plain-language documentation. Text between backticks is code. */
+export interface SymbolDoc {
+  summary: string
+  /** "notes" = written by the authors, "code" = worked out by CodeMap. */
+  source: "notes" | "code"
+  params?: { name: string; type?: string; optional?: boolean; about?: string }[]
+  returns?: string[]
+  raises?: { type: string; when?: string }[]
+  effects?: string[]
+  steps?: DocStep[]
+  more_steps?: number
+  /** Classes only. */
+  attributes?: { name: string; type?: string }[]
+  /** Modules only. */
+  constants?: string[]
+}
+
 export interface SymbolDetails {
+  /** Missing on runs made before basic_algo_3. */
+  doc?: SymbolDoc
   signature?: string
   is_async?: boolean
   is_package?: boolean

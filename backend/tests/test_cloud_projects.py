@@ -52,7 +52,7 @@ class MemoryQuery:
         self.maximum = maximum
         return self
 
-    def insert(self, payload):
+    def insert(self, payload, returning="representation"):
         self.operation, self.payload = "insert", payload
         return self
 

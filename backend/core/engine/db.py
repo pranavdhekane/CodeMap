@@ -92,6 +92,10 @@ def set_status(run_id: int, status: str) -> None:
     _backend().set_status(run_id, status)
 
 
+def get_run_status(run_id: int) -> str | None:
+    return _backend().get_run_status(run_id)
+
+
 def save_results(run_id: int, output) -> None:
     _backend().save_results(run_id, output)
 

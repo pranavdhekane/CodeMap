@@ -1,12 +1,14 @@
 # CodeMap: Status
 
-Last updated: 21 Dec 2026
+Last updated: 24 Dec 2026
 Current week: **Week 1 (setup)**
 
 Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Done
 
+- [x] Cycle filters on Findings and the graph, sharp graph text at every zoom, the system folder window without the browser's "Upload files?" box in local mode (`POST /api/local/choose-folder`), and folders can be dropped on the Add project dialog.
+- [x] `basic_algo_3` (new default algorithm): `basic_algo_2` plus plain-language documentation for every file, class and function (what it does, inputs, results, errors, side effects, steps in order), written by rules without AI (`backend/core/analyzers/_explain.py`). Shown in the new Code docs tab (replaces Modules) and at the end of the project guide. No new migration. In cloud mode, texts and numbers from the code are hidden in it.
 - [x] First-look pass: Overview opens with "Start here" and leaves tests out, the export is a plain-language project guide (`.md`), the graph uses the app's own colours, and the whole app uses only Space Grotesk and Newsreader.
 - [x] Neo4j-style graph (Cytoscape.js: names in coloured circles, labelled relationships, drag, zoom, expand neighbours, focus on one symbol, full screen) and a readability pass over every analysis tab (project summary, "Needs attention", findings grouped by type with explanations, metrics in words).
 - [x] `basic_algo_2` (new default algorithm): saves everything `Main_Algo_draft` finds plus cyclomatic complexity and blast radius, fixes the wrong inheritance, `__main__`, certainty and broken-file results of `basic_algo_1`, adds `GET /api/runs/{id}/diff`, and new Overview / Changes tabs, module pages, class graph and guide download. Cloud needs `backend/migrations/002_algorithm_details.sql` run **before** deploying. Cloud keeps only a one-line docstring summary.
@@ -59,9 +61,9 @@ Update this file in every PR that finishes something. Keep it short and honest.
 | Module | Status |
 |---|---|
 | M1 Ingestion and user management | In progress (Supabase auth & Local mode route map completed) |
-| M2 Parser and graph engine | Done for Python (`basic_algo_2` runs the `Main_Algo_draft` pipeline) |
+| M2 Parser and graph engine | Done for Python (`basic_algo_3` runs the `Main_Algo_draft` pipeline) |
 | M3 Analyzers | Done: cycles, dead code, complexity, blast radius, loops |
-| M4 Docs and report | Done: project guide (`.md`), module pages |
+| M4 Docs and report | Done: project guide (`.md`), code docs for every file, class and function |
 | M5 Dashboard and CLI | In progress (frontend Landing, Login, and Dashboard UI completed) |
 
 ## Blockers / questions
@@ -71,6 +73,9 @@ Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Changelog
 
+- 24 Dec 2026: faster cloud mode. The Vercel backend runs in Sydney (`vercel.json`), next to the Supabase database; Supabase connections are reused, independent queries run at the same time, the project list needs one query for all runs, and pages open without waiting for the sign-in check.
+- 24 Dec 2026: cycles can be filtered and shown on the graph, graph names are no longer blurry, and a project folder can be dropped on the Add project dialog.
+- 24 Dec 2026: added `basic_algo_3` and the Code docs tab. Projects analyzed earlier need a new analysis to get the step-by-step docs.
 - 21 Dec 2026: Overview starts with "Start here"; reading order, flows, hot spots and architecture leave tests out; new project guide export replaces the dossier markdown (built in the frontend, so `summary.dossier.markdown` is gone from the API); graph recoloured to the app palette; monospace font removed; old design descriptions removed from the markdown files. Projects analyzed earlier need a new analysis to get the improved reading order.
 - 21 Dec 2026: added `basic_algo_2`, Supabase migration 002, run diff, and the matching analysis UI; Supabase storage now pages past 1,000 rows and inserts in batches.
 - 20 Dec 2026: standardized remaining upright `font-serif` headings/copy (`IntegrationsPage`, `AnalysisPage`, `ConfirmModal`, `UploadModal`, `GraphChamber`) to `font-sans` (Space Grotesk Variable) to match all other pages; updated `frontend/DESIGN.md` and `STATUS.md` font guidance (Newsreader limited to the `CodeMap.` wordmark and italic `font-accent` words).

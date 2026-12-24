@@ -31,8 +31,10 @@ from ..core.engine.registry import get_algorithm
 from ..core.engine.validation import validate_project_path
 from .auth import bearer_token, current_user
 from .config import is_local_mode
+from .folder_dialog import DialogAlreadyOpen, DialogUnavailable, choose_folder
 from .ingestion import (
     build_git_source_for_branch,
+    count_python_files,
     download_public_repo_archive,
     ensure_public_host,
     extract_zip_bytes,
@@ -44,7 +46,7 @@ router = APIRouter(prefix="/api")
 db.init_db()
 
 _API_KEY_PREFIX = "cm_"
-DEFAULT_ALGORITHM = "basic_algo_2"
+DEFAULT_ALGORITHM = "basic_algo_3"
 
 
 def _hash_api_key(raw_key: str) -> str:
@@ -265,8 +267,7 @@ def _run_analysis_on_existing_project(
     except Exception as err:
         raise HTTPException(status_code=422, detail=f"Analysis failed: {err}") from err
 
-    run = db.get_run(run_id)
-    if run is None or run.get("status") == "failed":
+    if db.get_run_status(run_id) in (None, "failed"):
         raise HTTPException(status_code=422, detail="Analysis failed for the provided project.")
     return run_id
 
@@ -641,6 +642,24 @@ async def ci_analyze(
         "status": "done",
         "project": updated,
     }
+
+
+@router.post("/local/choose-folder")
+def choose_local_folder(user: User) -> dict[str, Any]:
+    """Open the system's folder window; `path` is null when the user cancels (local mode only)."""
+    _require_local_mode("Choosing a folder on this machine is only available in local mode.")
+    try:
+        path = choose_folder()
+    except DialogAlreadyOpen as err:
+        raise HTTPException(status_code=409, detail="A folder window is already open.") from err
+    except DialogUnavailable as err:
+        raise HTTPException(
+            status_code=501, detail="Could not open a folder window. Type the folder path instead."
+        ) from err
+    if path is None:
+        return {"path": None, "python_files": 0}
+    path = os.path.normpath(path)
+    return {"path": path, "python_files": count_python_files(path)}
 
 
 @router.post("/projects/local", status_code=201)

@@ -14,10 +14,15 @@ import { ConfirmModal } from "@/components/ConfirmModal"
 import { ErrorBanner } from "@/components/ErrorBanner"
 import { OverviewTab } from "@/sections/Analysis/OverviewTab"
 import { FindingsTab } from "@/sections/Analysis/FindingsTab"
-import { ModulesTab } from "@/sections/Analysis/ModulesTab"
+import { DocsTab } from "@/sections/Analysis/DocsTab"
 import { SymbolsTab } from "@/sections/Analysis/SymbolsTab"
 import { ChangesTab } from "@/sections/Analysis/ChangesTab"
 import { buildGuide } from "@/sections/Analysis/guideMarkdown"
+import {
+  CYCLES_FILTER,
+  cyclesOf,
+  type CycleChoice,
+} from "@/sections/Analysis/cycles"
 import type { GraphMode } from "@/sections/Analysis/graphModel"
 import { buildRunIndex } from "@/sections/Analysis/runIndex"
 import { isLocalMode } from "@/config/mode"
@@ -37,6 +42,7 @@ import {
   type ProjectItem,
   type ProjectRun,
   type AnalysisRunDetails,
+  type RunFinding,
   formatRelativeTime,
 } from "@/api/projects"
 
@@ -57,12 +63,12 @@ interface AnalysisPageProps {
 }
 
 type TabType =
-  "overview" | "graph" | "findings" | "modules" | "symbols" | "changes"
+  "overview" | "docs" | "graph" | "findings" | "symbols" | "changes"
 
 const SEARCH_LABELS: Partial<Record<TabType, string>> = {
   graph: "Find in graph",
   findings: "Filter findings",
-  modules: "Filter files",
+  docs: "Search the docs",
   symbols: "Filter symbols",
 }
 
@@ -104,6 +110,7 @@ export function AnalysisPage({
   const [searchQuery, setSearchQuery] = useState("")
   const [openSymbolKey, setOpenSymbolKey] = useState<string | null>(null)
   const [graphFocusKey, setGraphFocusKey] = useState<string | null>(null)
+  const [cycleChoice, setCycleChoice] = useState<CycleChoice | null>(null)
   const [findingType, setFindingType] = useState("all")
 
   useEffect(() => {
@@ -140,15 +147,16 @@ export function AnalysisPage({
         setProject(proj)
         setRefreshBranch(proj.default_branch ?? proj.latest_run?.branch ?? "")
 
-        try {
-          const runList = await fetchProjectRuns(targetId)
-          if (isMounted) setRuns(runList)
-        } catch {
-          if (isMounted) {
+        // The run history loads next to the run itself, not before it.
+        void fetchProjectRuns(targetId)
+          .then((runList) => {
+            if (isMounted) setRuns(runList)
+          })
+          .catch(() => {
+            if (!isMounted) return
             setRuns([])
             setRunsError(true)
-          }
-        }
+          })
 
         const runId = proj.latest_run?.run_id
         if (!runId) {
@@ -183,6 +191,7 @@ export function AnalysisPage({
       setRun(selected)
       setGraphFocusKey(null)
       setOpenSymbolKey(null)
+      setCycleChoice(null)
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to load selected run"
@@ -214,6 +223,7 @@ export function AnalysisPage({
         setRun(nextRun)
         setGraphFocusKey(null)
         setOpenSymbolKey(null)
+        setCycleChoice(null)
       }
     } catch (err: unknown) {
       setErrorMessage(
@@ -228,7 +238,7 @@ export function AnalysisPage({
 
   const openSymbol = (key: string) => {
     setOpenSymbolKey(key)
-    setActiveTab("modules")
+    setActiveTab("docs")
   }
 
   const showInGraph = (key: string) => {
@@ -243,9 +253,26 @@ export function AnalysisPage({
     setActiveTab("findings")
   }
 
+  const openDocs = () => {
+    setOpenSymbolKey(null)
+    setSearchQuery("")
+    setActiveTab("docs")
+  }
+
   const openGraph = () => {
     setGraphFocusKey(null)
+    setCycleChoice(null)
     setGraphMode("import")
+    setActiveTab("graph")
+  }
+
+  const showCycle = (finding: RunFinding) => {
+    const cycle = run && cyclesOf(run).find((c) => c.id === finding.finding_id)
+    if (!cycle) return
+    setGraphFocusKey(null)
+    setSearchQuery("")
+    setGraphMode(cycle.graph)
+    setCycleChoice(cycle.id)
     setActiveTab("graph")
   }
 
@@ -277,10 +304,7 @@ export function AnalysisPage({
     [run]
   )
 
-  const cycleCount = useMemo(
-    () => run?.findings.filter((f) => f.type.includes("cycle")).length ?? 0,
-    [run]
-  )
+  const cycleCount = useMemo(() => (run ? cyclesOf(run).length : 0), [run])
 
   const confirmDeleteProject = async () => {
     if (!project || isDeleting) return
@@ -578,6 +602,15 @@ export function AnalysisPage({
                 <div className="text-xs text-muted-foreground">
                   code that depends on itself
                 </div>
+                {cycleCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => openFindings(CYCLES_FILTER)}
+                    className="mt-1 cursor-pointer text-xs font-medium text-accent hover:underline"
+                  >
+                    Show cycles
+                  </button>
+                )}
               </div>
 
               <div className="col-span-2 sm:col-span-1">
@@ -598,9 +631,9 @@ export function AnalysisPage({
               {(
                 [
                   ["overview", "Overview"],
+                  ["docs", "Code docs"],
                   ["graph", "Graph"],
                   ["findings", `Findings (${run.findings.length})`],
-                  ["modules", `Modules (${run.files.length})`],
                   ["symbols", `Symbols (${run.symbols.length})`],
                   ["changes", "Changes"],
                 ] as const
@@ -610,9 +643,12 @@ export function AnalysisPage({
                   type="button"
                   onClick={() => {
                     setActiveTab(tab)
-                    if (tab === "graph") setGraphFocusKey(null)
+                    if (tab === "graph") {
+                      setGraphFocusKey(null)
+                      setCycleChoice(null)
+                    }
                     if (tab === "findings") setFindingType("all")
-                    if (tab === "modules") setOpenSymbolKey(null)
+                    if (tab === "docs") setOpenSymbolKey(null)
                   }}
                   className={`-mb-[9px] cursor-pointer pb-2.5 transition-colors ${
                     activeTab === tab
@@ -646,6 +682,7 @@ export function AnalysisPage({
               index={runIndex}
               onOpenSymbol={openSymbol}
               onOpenFindings={openFindings}
+              onOpenDocs={openDocs}
               onOpenGraph={openGraph}
             />
           )}
@@ -662,9 +699,17 @@ export function AnalysisPage({
                 run={run}
                 index={runIndex}
                 graphMode={graphMode}
-                onGraphModeChange={setGraphMode}
+                onGraphModeChange={(mode) => {
+                  setGraphMode(mode)
+                  setCycleChoice(null)
+                }}
                 focusKey={graphFocusKey}
                 onFocusChange={setGraphFocusKey}
+                cycleChoice={cycleChoice}
+                onCycleChange={(graph, choice) => {
+                  if (graph) setGraphMode(graph)
+                  setCycleChoice(choice)
+                }}
                 searchQuery={searchQuery}
                 onOpenSymbol={openSymbol}
               />
@@ -678,11 +723,12 @@ export function AnalysisPage({
               onTypeChange={setFindingType}
               searchQuery={searchQuery}
               onOpenSymbol={openSymbol}
+              onShowCycle={showCycle}
             />
           )}
 
-          {activeTab === "modules" && (
-            <ModulesTab
+          {activeTab === "docs" && (
+            <DocsTab
               files={run.files}
               index={runIndex}
               searchQuery={searchQuery}

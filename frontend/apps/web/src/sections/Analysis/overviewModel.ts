@@ -6,6 +6,7 @@ import type {
   RunSymbol,
 } from "@/api/projects"
 import { pluralize } from "@/utils/format"
+import { firstParagraph } from "./docModel"
 
 /** What someone new to a project needs to know. Shared by the Overview tab and the guide. */
 
@@ -66,7 +67,7 @@ export function symbolKeyOf(id: string): string {
 }
 
 /** Same rule as `_is_test_path` in the analyzer. */
-function isTestFile(path: string | null | undefined): boolean {
+export function isTestFile(path: string | null | undefined): boolean {
   if (!path) return false
   const folders = path.split("/")
   const name = folders.pop()!
@@ -80,15 +81,6 @@ function isTestFile(path: string | null | undefined): boolean {
 
 const isFunction = (s: RunSymbol) =>
   s.kind === "function" || s.kind === "method"
-
-/** First paragraph of a docstring, on one line. */
-export function firstParagraph(docstring?: string | null): string {
-  const text = (docstring ?? "")
-    .trim()
-    .split(/\n\s*\n/)[0]
-    .replace(/\s+/g, " ")
-  return text.length > 200 ? `${text.slice(0, 199).trimEnd()}…` : text
-}
 
 /** Entry points by type. Those in test files are only counted. */
 export function entryPoints(symbols: RunSymbol[]) {
@@ -220,7 +212,13 @@ export function startHere(run: AnalysisRunDetails) {
   )
   const isWholeProject =
     topFolders.size <= 1 || !topPackage?.file?.includes("/")
-  const described = order.find((item) => item.summary)
+  // Only the authors' own notes can say what a project is for.
+  const withNotes = new Set(
+    run.symbols.filter((s) => s.docstring).map((s) => s.stable_key)
+  )
+  const described = order.find(
+    (item) => item.summary && withNotes.has(item.module)
+  )
   const about = topPackage
     ? {
         label: isWholeProject ? "What it is" : "What one part of it is",

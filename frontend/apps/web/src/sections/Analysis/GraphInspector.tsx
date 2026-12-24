@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react"
 import type { RunEdge, RunSymbol } from "@/api/projects"
 import type { GraphNode } from "./graphModel"
 import { symbolLocation, type RunIndex } from "./runIndex"
+import { summaryOf } from "./docModel"
 import { symbolFacts } from "./symbolFacts"
 
 interface GraphInspectorProps {
@@ -123,12 +124,12 @@ function SymbolDetails({
         </p>
       </div>
 
-      {symbol.docstring && (
-        <p className="line-clamp-5 whitespace-pre-line">{symbol.docstring}</p>
-      )}
+      <p className="line-clamp-5 whitespace-pre-line">
+        {symbol.docstring || summaryOf(symbol).replaceAll("`", "")}
+      </p>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-canvas-accent">
-        <Action onClick={() => onOpenSymbol(key)}>Open module page</Action>
+        <Action onClick={() => onOpenSymbol(key)}>Read the docs</Action>
         <Action onClick={() => onExpand(key)}>Add neighbours</Action>
         {focusKey !== key && (
           <Action onClick={() => onFocus(key)}>Show only this</Action>

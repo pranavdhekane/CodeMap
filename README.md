@@ -183,7 +183,7 @@ Commit small and often. One idea per commit. No "wip" or "changes" messages.
   2. In Supabase, open **Project Settings -> API** and copy the project URL, publishable key, and service role key.
   3. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_KEY` in `backend/.env`. Keep the service role key on the backend only. Every backend serving the same accounts must use the same Supabase project. Cloud mode requires shared storage; it does not fall back to a machine's SQLite database when the service key is missing.
   4. In Supabase **Authentication -> Providers -> Email**, keep email/password enabled. For quick local testing, either disable email confirmation or confirm the new account from the email Supabase sends.
-  5. Run [001_ci_and_branches.sql](backend/migrations/001_ci_and_branches.sql) once in the Supabase **SQL Editor** (adds `default_branch`, run metadata/branch columns, and the RLS-protected `api_key` table). Then run [002_algorithm_details.sql](backend/migrations/002_algorithm_details.sql), which `basic_algo_2` needs, **before** deploying the backend.
+  5. Run [001_ci_and_branches.sql](backend/migrations/001_ci_and_branches.sql) once in the Supabase **SQL Editor** (adds `default_branch`, run metadata/branch columns, and the RLS-protected `api_key` table). Then run [002_algorithm_details.sql](backend/migrations/002_algorithm_details.sql), which `basic_algo_2` and `basic_algo_3` need, **before** deploying the backend.
 
 ### Git refresh, multi-branch runs & GitHub Actions CI
 

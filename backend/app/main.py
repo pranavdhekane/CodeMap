@@ -31,6 +31,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    max_age=7200,  # browsers ask for permission (preflight) again only after two hours
 )
 app.include_router(analysis_router)
 

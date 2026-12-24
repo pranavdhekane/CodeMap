@@ -358,6 +358,13 @@ def set_status(run_id: int, status: str) -> None:
     conn.close()
 
 
+def get_run_status(run_id: int) -> str | None:
+    conn = _connect()
+    row = conn.execute("SELECT status FROM analysis_run WHERE run_id = ?", (run_id,)).fetchone()
+    conn.close()
+    return row["status"] if row else None
+
+
 def save_results(run_id: int, output) -> None:
     """Save everything from a validated AlgorithmOutput in ONE transaction,
     then mark the run 'done'. If anything fails, nothing is saved."""
