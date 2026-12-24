@@ -2,6 +2,8 @@ import { useMemo, useState } from "react"
 import type { RunSymbol } from "@/api/projects"
 import { EmptyRow, FilterButtons, ShowMore, SymbolLink, Tag } from "./parts"
 import { symbolLocation } from "./runIndex"
+import { DocText } from "./SymbolDoc"
+import { summaryOf } from "./docModel"
 import { ENTRY_TAGS } from "./symbolFacts"
 
 const PAGE_SIZE = 100
@@ -132,6 +134,9 @@ export function SymbolsTab({
                     <div className="mt-0.5 font-mono text-xs break-all text-muted-foreground">
                       {symbolLocation(sym)}
                     </div>
+                    <p className="mt-1 max-w-xl text-ink">
+                      <DocText>{summaryOf(sym)}</DocText>
+                    </p>
                   </td>
                   <td className="px-2 py-3">
                     <div className="flex flex-wrap gap-1">

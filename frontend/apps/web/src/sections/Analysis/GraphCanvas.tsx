@@ -50,7 +50,7 @@ function canvasStyle(): StylesheetJson {
         label: "data(label)",
         color: "data(ink)",
         "font-family": font,
-        "font-size": 15,
+        "font-size": 16,
         "font-weight": 500,
         "line-height": 1.05,
         "text-wrap": "wrap",
@@ -74,7 +74,8 @@ function canvasStyle(): StylesheetJson {
         color: token("--canvas-muted"),
         "font-family": font,
         "font-size": 12,
-        "min-zoomed-font-size": 6,
+        // Too small to read is only clutter: shown when zoomed in or on hover.
+        "min-zoomed-font-size": 10,
         "text-rotation": "autorotate",
         "text-background-color": token("--canvas-bg"),
         "text-background-opacity": 1,
@@ -91,8 +92,19 @@ function canvasStyle(): StylesheetJson {
         "line-color": token("--canvas-ink"),
         "target-arrow-color": token("--canvas-ink"),
         color: token("--canvas-ink"),
+        "font-size": 14,
         "min-zoomed-font-size": 0,
         "z-index": 10,
+      },
+    },
+    {
+      // After `.near`, so a cycle keeps its colour while one of its nodes is selected.
+      selector: "edge[?inCycle]",
+      style: {
+        width: 3,
+        "line-color": token("--canvas-accent"),
+        "target-arrow-color": token("--canvas-accent"),
+        "z-index": 5,
       },
     },
     {
@@ -105,6 +117,45 @@ function canvasStyle(): StylesheetJson {
       },
     },
   ]
+}
+
+/**
+ * Draw every element as shapes and text, straight at the current zoom. Cytoscape normally
+ * stretches pictures of the elements to the zoom level, which leaves the names blurry at most
+ * levels. That saves time on graphs of thousands of nodes; these have a few dozen.
+ */
+function drawSharp(cy: Core) {
+  type Draw = (context: unknown, elements: Iterable<unknown>) => void
+  type IsReadable = (element: cytoscape.SingularElementArgument) => boolean
+  const renderer = (
+    cy as unknown as {
+      renderer: () => {
+        drawElement?: (
+          context: unknown,
+          element: unknown,
+          offset: null,
+          showLabel: null
+        ) => void
+        drawLayeredElements?: Draw
+        drawCachedElements?: Draw
+        eleTextBiggerThanMin?: IsReadable
+      }
+    }
+  ).renderer()
+  // Not public API: without it, the normal drawing stays.
+  if (!renderer.drawElement) return
+  const draw: Draw = (context, elements) => {
+    // `showLabel: null` leaves out labels below their `min-zoomed-font-size`.
+    for (const element of elements) {
+      renderer.drawElement!(context, element, null, null)
+    }
+  }
+  renderer.drawLayeredElements = draw
+  renderer.drawCachedElements = draw
+  // The original rounds the zoom to the size of those pictures, so it hides labels too late.
+  renderer.eleTextBiggerThanMin = (element) =>
+    parseFloat(element.style("font-size")) * cy.zoom() >=
+    parseFloat(element.style("min-zoomed-font-size"))
 }
 
 /** Run `layout` with repeatable random numbers, so the same graph always looks the same. */
@@ -283,6 +334,11 @@ export function GraphCanvas({
       boxSelectionEnabled: false,
     })
     cyRef.current = cy
+    drawSharp(cy)
+    // The first drawing can happen before the font has loaded.
+    void document.fonts.ready.then(() => {
+      if (!cy.destroyed()) cy.style(canvasStyle())
+    })
     cy.on("tap", (e) => {
       handlers.current.onSelect(e.target === cy ? null : idOfNode(e.target))
     })

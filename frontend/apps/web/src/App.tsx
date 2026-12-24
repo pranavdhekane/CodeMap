@@ -6,7 +6,12 @@ import { DashboardPage } from "@/pages/DashboardPage"
 import { AnalysisPage } from "@/pages/AnalysisPage"
 import { IntegrationsPage } from "@/pages/IntegrationsPage"
 import { ScrollToTopButton } from "@/components/ScrollToTopButton"
-import { getCurrentUser, signOut } from "@/api/auth"
+import {
+  getCurrentUser,
+  getStoredToken,
+  hasFreshSession,
+  signOut,
+} from "@/api/auth"
 import { fetchBackendMode } from "@/api/projects"
 import { isLocalMode } from "@/config/mode"
 import {
@@ -66,8 +71,13 @@ function resolveInitialPage(isLocal: boolean): PageId {
 
 export function App() {
   const isLocal = isLocalMode()
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [isCheckingAuth, setIsCheckingAuth] = useState(() => !isLocal)
+  // With an unexpired token the page opens at once and the server confirms it in the background.
+  const [isAuthenticated, setIsAuthenticated] = useState(
+    () => !isLocal && hasFreshSession()
+  )
+  const [isCheckingAuth, setIsCheckingAuth] = useState(
+    () => !isLocal && !hasFreshSession()
+  )
   const [modeMismatch, setModeMismatch] = useState<"local" | "cloud" | null>(
     null
   )
@@ -106,7 +116,8 @@ export function App() {
   useEffect(() => {
     if (!isLocal) {
       void getCurrentUser().then((user) => {
-        setIsAuthenticated(Boolean(user))
+        // The user may have signed out while this was loading.
+        setIsAuthenticated(Boolean(user) && getStoredToken() !== null)
         setIsCheckingAuth(false)
       })
     }

@@ -13,6 +13,45 @@ const SKIP_DIRS = new Set<string>(IGNORED_DIRS)
 const MAX_PY_FILES = 5000
 const MAX_TOTAL_BYTES = 50 * 1024 * 1024 // 50 MB
 
+export interface FolderFile {
+  /** Path starting with the name of the chosen folder. */
+  path: string
+  file: File
+}
+
+/** The Python files of a folder dropped on the page. Unlike the browser's folder picker, a drop
+ * opens no system window and asks for no extra confirmation. */
+export async function readDroppedFolder(
+  root: FileSystemEntry
+): Promise<FolderFile[]> {
+  const found: FolderFile[] = []
+  const queue = [root]
+  for (const entry of queue) {
+    // Grows while iterating.
+    if (entry.isDirectory) {
+      if (entry !== root && SKIP_DIRS.has(entry.name)) continue
+      const reader = (entry as FileSystemDirectoryEntry).createReader()
+      for (;;) {
+        // Each call returns at most 100 entries; an empty list means the end.
+        const batch = await new Promise<FileSystemEntry[]>((resolve, reject) =>
+          reader.readEntries(resolve, reject)
+        )
+        if (batch.length === 0) break
+        queue.push(...batch)
+      }
+    } else if (/\.pyi?$/i.test(entry.name)) {
+      const file = await new Promise<File>((resolve, reject) =>
+        (entry as FileSystemFileEntry).file(resolve, reject)
+      )
+      found.push({ path: entry.fullPath, file })
+    }
+  }
+  if (found.length === 0) {
+    throw new Error("This folder has no Python (.py) files in it.")
+  }
+  return found
+}
+
 export interface PackedFolderResult {
   file: File
   folderName: string
@@ -62,9 +101,8 @@ function encodeUint32(
  * uncompressed ZIP archive compatible with POST /api/projects/upload.
  */
 export async function buildZipFromFolder(
-  fileList: FileList
+  files: FolderFile[]
 ): Promise<PackedFolderResult> {
-  const files = Array.from(fileList)
   if (files.length === 0) {
     throw new Error("No files were selected.")
   }
@@ -74,8 +112,8 @@ export async function buildZipFromFolder(
   let pyCount = 0
   let totalBytes = 0
 
-  for (const file of files) {
-    const rawRel = (file.webkitRelativePath || file.name).replace(/\\/g, "/")
+  for (const { path, file } of files) {
+    const rawRel = path.replace(/\\/g, "/")
     const segments = rawRel.split("/").filter(Boolean)
     if (segments.length === 0) continue
 

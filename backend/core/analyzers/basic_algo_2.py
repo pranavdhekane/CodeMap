@@ -519,6 +519,7 @@ class _Mapper:
 class BasicAlgo2(Algorithm):
     name = "basic_algo_2"
     version = "2.0"
+    mapper = _Mapper
 
     def run(self, data: AlgorithmInput) -> AlgorithmOutput:
         root = os.path.abspath(data.project_path)
@@ -530,7 +531,7 @@ class BasicAlgo2(Algorithm):
             min_confidence=options.get("min_confidence", "uncertain"),
             max_bytes=max_bytes,
         )
-        mapper = _Mapper(root, result, max_bytes)
+        mapper = self.mapper(root, result, max_bytes)
         files = mapper.build_files()
         edges = mapper.build_edges()
         findings = mapper.build_findings()

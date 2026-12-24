@@ -5,7 +5,7 @@ description = "CodeMap FastAPI backend deployment configuration for Vercel"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi==0.120.0",
-    "supabase>=2.9.0",
+    "supabase>=2.34.3",
     "uvicorn[standard]==0.38.0",
     "email-validator==2.3.0",
     "python-dotenv==1.2.4",

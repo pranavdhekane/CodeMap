@@ -482,6 +482,15 @@ def download_public_repo_archive(source: ParsedGitSource, dest_dir: str) -> str 
         return _extract_python_archive(zip_path, dest_dir)
 
 
+def count_python_files(folder: str) -> int:
+    """Python files an analysis of this folder would read."""
+    total = 0
+    for _root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        total += sum(name.endswith((".py", ".pyi")) for name in files)
+    return total
+
+
 def resolve_local_folder(raw_path: str) -> tuple[str, str]:
     """Normalize and validate a local project directory path."""
     cleaned = (raw_path or "").strip()

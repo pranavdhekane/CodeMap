@@ -19,11 +19,18 @@ import {
   EXPAND_LIMIT,
   neighboursOf,
   RELATION_LABELS,
-  shortName,
+  cycleNodes,
   startingNodes,
   type GraphMode,
   type RelationKind,
 } from "./graphModel"
+import {
+  cyclesOf,
+  type Cycle,
+  type CycleChoice,
+  type CycleGraph,
+} from "./cycles"
+import { shortName } from "./names"
 import type { RunIndex } from "./runIndex"
 
 const GRAPH_MODES: {
@@ -64,14 +71,22 @@ interface GraphChamberProps {
   /** Show only this symbol and what it is connected to. */
   focusKey: string | null
   onFocusChange: (key: string | null) => void
+  /** Show only cycles; null shows the whole graph. */
+  cycleChoice: CycleChoice | null
+  onCycleChange: (graph: CycleGraph | null, choice: CycleChoice | null) => void
   searchQuery: string
   onOpenSymbol: (key: string) => void
 }
 
 export function GraphChamber(props: GraphChamberProps) {
-  const { run, graphMode, focusKey } = props
+  const { run, graphMode, focusKey, cycleChoice } = props
   // A new view starts over with its own nodes, positions and selection.
-  return <GraphView key={`${run.run_id}|${graphMode}|${focusKey}`} {...props} />
+  return (
+    <GraphView
+      key={`${run.run_id}|${graphMode}|${focusKey}|${cycleChoice}`}
+      {...props}
+    />
+  )
 }
 
 function GraphView({
@@ -81,6 +96,8 @@ function GraphView({
   onGraphModeChange,
   focusKey,
   onFocusChange,
+  cycleChoice,
+  onCycleChange,
   searchQuery,
   onOpenSymbol,
 }: GraphChamberProps) {
@@ -93,8 +110,21 @@ function GraphView({
   const canvasRef = useRef<GraphCanvasHandle>(null)
   const { ref: chamberRef, isFullscreen, toggle } = useFullscreen()
 
-  const relations = useMemo(() => buildRelations(run, index), [run, index])
+  const cycles = useMemo(() => cyclesOf(run), [run])
+  const relations = useMemo(
+    () => buildRelations(run, index, cycles),
+    [run, index, cycles]
+  )
   const start = useMemo(() => {
+    if (!focusKey && cycleChoice !== null) {
+      return cycleNodes(
+        cycles.filter(
+          (c) =>
+            c.graph === graphMode &&
+            (cycleChoice === "all" || c.id === cycleChoice)
+        )
+      )
+    }
     if (!focusKey) return startingNodes(run, graphMode, relations)
     const all = neighboursOf(focusKey, relations)
     return {
@@ -102,7 +132,7 @@ function GraphView({
       total: all.length + 1,
       unconnected: [],
     }
-  }, [run, graphMode, focusKey, relations])
+  }, [run, graphMode, focusKey, cycleChoice, cycles, relations])
   const colorOf = useMemo(
     () => buildColoring(graphMode, focusKey, start.keys, index),
     [graphMode, focusKey, start, index]
@@ -166,6 +196,7 @@ function GraphView({
     ? index.symbolByKey.get(selectedKey)
     : undefined
   const hasLoops = graph.edges.some((e) => e.inLoop)
+  const hasCycle = graph.edges.some((e) => e.inCycle)
   const hasDeferred = graph.edges.some((e) => e.isDeferred)
 
   return (
@@ -185,7 +216,11 @@ function GraphView({
               Whole graph
             </button>
           ) : (
-            <div role="group" aria-label="What to show" className="flex gap-2">
+            <div
+              role="group"
+              aria-label="What to show"
+              className="flex flex-wrap gap-2"
+            >
               {GRAPH_MODES.map(({ mode, label }) => (
                 <Toggle
                   key={mode}
@@ -195,11 +230,25 @@ function GraphView({
                   {label}
                 </Toggle>
               ))}
+              {cycles.length > 0 && (
+                <CycleSelect
+                  cycles={cycles}
+                  graphMode={graphMode}
+                  choice={cycleChoice}
+                  onChange={onCycleChange}
+                />
+              )}
             </div>
           )}
           <span className="text-canvas-muted tabular-nums">
             {matches && `${pluralize(matches.size, "match", "matches")} · `}
-            {graphCount(graph.nodes.length, start, focusKey, mode.unit)}
+            {graphCount(
+              graph.nodes.length,
+              start,
+              focusKey,
+              mode.unit,
+              cycleChoice !== null
+            )}
             {" · "}
             {pluralize(graph.edges.length, "relationship")}
           </span>
@@ -213,6 +262,8 @@ function GraphView({
               </span>
               .
             </>
+          ) : cycleChoice !== null ? (
+            `Only the ${mode.unit} in ${cycleChoice === "all" ? "a cycle" : "this cycle"}. Follow the orange arrows and you come back to where you started.`
           ) : (
             mode.help
           )}{" "}
@@ -233,6 +284,12 @@ function GraphView({
             <span className="tabular-nums">{g.count}</span>
           </span>
         ))}
+        {hasCycle && (
+          <span className="flex items-center gap-1.5">
+            <span className="w-5 border-t-[3px] border-canvas-accent" /> part of
+            a cycle
+          </span>
+        )}
         {hasLoops && (
           <span className="flex items-center gap-1.5">
             <span className="w-5 border-t-4 border-[#6b6b74]" /> called in a
@@ -372,16 +429,81 @@ function graphCount(
   shown: number,
   start: { keys: string[]; total: number },
   focusKey: string | null,
-  unit: string
+  unit: string,
+  isCycles: boolean
 ): string {
   if (start.keys.length === start.total || shown > start.keys.length) {
     return focusKey || shown > start.keys.length
       ? pluralize(shown, "node")
       : `${shown} ${unit}`
   }
+  if (isCycles) {
+    return `Showing ${shown} of ${start.total.toLocaleString()} ${unit} in cycles`
+  }
   return focusKey
     ? `Showing ${shown - 1} of ${start.total - 1} connected symbols`
     : `Showing the ${shown} most connected of ${start.total.toLocaleString()} ${unit}`
+}
+
+const CYCLE_GROUPS: { graph: CycleGraph; label: string }[] = [
+  { graph: "import", label: "Files that import each other" },
+  { graph: "call", label: "Functions that call each other" },
+]
+
+/** Narrows the graph to all cycles of a kind, or to one. */
+function CycleSelect({
+  cycles,
+  graphMode,
+  choice,
+  onChange,
+}: {
+  cycles: Cycle[]
+  graphMode: GraphMode
+  choice: CycleChoice | null
+  onChange: (graph: CycleGraph | null, choice: CycleChoice | null) => void
+}) {
+  const value = choice === "all" ? `all-${graphMode}` : String(choice ?? "")
+  return (
+    <select
+      aria-label="Show cycles"
+      value={value}
+      onChange={(e) => {
+        const picked = e.target.value
+        const group = CYCLE_GROUPS.find((g) => picked === `all-${g.graph}`)
+        const cycle = cycles.find((c) => String(c.id) === picked)
+        if (group) onChange(group.graph, "all")
+        else if (cycle) onChange(cycle.graph, cycle.id)
+        else onChange(null, null)
+      }}
+      className={`max-w-64 cursor-pointer border bg-canvas-panel px-2.5 py-1 text-sm ${
+        choice === null
+          ? "border-canvas-hairline text-canvas-muted hover:text-canvas-ink"
+          : "border-canvas-accent/60 text-canvas-ink"
+      }`}
+    >
+      <option value="">
+        {choice === null
+          ? `Show only cycles (${cycles.length})`
+          : "Show the whole graph"}
+      </option>
+      {CYCLE_GROUPS.map(({ graph, label }) => {
+        const inGroup = cycles.filter((c) => c.graph === graph)
+        if (inGroup.length === 0) return null
+        return (
+          <optgroup key={graph} label={label}>
+            <option value={`all-${graph}`}>
+              All {pluralize(inGroup.length, "cycle")}
+            </option>
+            {inGroup.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </optgroup>
+        )
+      })}
+    </select>
+  )
 }
 
 function useFullscreen() {

@@ -1,15 +1,11 @@
 """Small Supabase Auth HTTP client and FastAPI authentication helpers."""
 
-import json
-import ssl
 from typing import Annotated, Any
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
-import certifi
 from fastapi import Depends, Header, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
 
+from ..core.engine._http import shared_http_client
 from .config import required_setting
 
 
@@ -42,32 +38,29 @@ def supabase_request(
     """Call a Supabase Auth endpoint and return its JSON response."""
     base_url = required_setting("SUPABASE_URL").rstrip("/")
     api_key = required_setting("SUPABASE_PUBLISHABLE_KEY")
-    headers = {"apikey": api_key, "Content-Type": "application/json"}
+    import httpx  # here, not at the top: local mode never needs it
+
+    headers = {"apikey": api_key}
     if access_token:
         headers["Authorization"] = f"Bearer {access_token}"
 
-    body = json.dumps(payload).encode() if payload is not None else None
-    request = Request(
-        f"{base_url}/auth/v1/{path}", data=body, headers=headers, method=method
-    )
-
     try:
-        ssl_context = ssl.create_default_context(cafile=certifi.where())
-        with urlopen(request, timeout=10, context=ssl_context) as response:
-            return json.loads(response.read().decode())
-    except HTTPError as error:
-        try:
-            detail = json.loads(error.read().decode()).get(
-                "msg", "Authentication request failed"
-            )
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            detail = "Authentication request failed"
-        raise HTTPException(status_code=error.code, detail=detail) from error
-    except URLError as error:
+        response = shared_http_client().request(
+            method, f"{base_url}/auth/v1/{path}", json=payload, headers=headers, timeout=10
+        )
+    except httpx.RequestError as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Authentication service is unavailable: {error.reason}",
+            detail=f"Authentication service is unavailable: {error}",
         ) from error
+
+    if response.is_error:
+        try:
+            detail = response.json().get("msg", "Authentication request failed")
+        except (ValueError, AttributeError):
+            detail = "Authentication request failed"
+        raise HTTPException(status_code=response.status_code, detail=detail)
+    return response.json() if response.content else {}
 
 
 def bearer_token(authorization: Annotated[str | None, Header()] = None) -> str:

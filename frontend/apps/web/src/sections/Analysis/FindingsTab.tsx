@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import type { RunFinding } from "@/api/projects"
 import { formatFindingType } from "@/utils/format"
+import { CYCLES_FILTER, isCycle } from "./cycles"
 import { FINDING_HELP, plainDescription } from "./findingHelp"
 import { EmptyRow, FilterButtons, SeverityTag, SymbolLink, Tag } from "./parts"
 
@@ -120,11 +121,14 @@ export function FindingItem({
   finding,
   showType = false,
   onOpenSymbol,
+  onShowCycle,
 }: {
   finding: RunFinding
   /** For lists that mix finding types. */
   showType?: boolean
   onOpenSymbol: (key: string) => void
+  /** Offered on cycles. */
+  onShowCycle?: (finding: RunFinding) => void
 }) {
   const unnamed = finding.symbols.filter(
     (key) => !finding.description.includes(key)
@@ -158,6 +162,15 @@ export function FindingItem({
           </p>
         )}
         {certainty && <p>{certainty}</p>}
+        {onShowCycle && isCycle(finding) && (
+          <button
+            type="button"
+            onClick={() => onShowCycle(finding)}
+            className="cursor-pointer text-accent hover:underline"
+          >
+            Show this cycle in the graph
+          </button>
+        )}
       </div>
     </div>
   )
@@ -168,11 +181,13 @@ function FindingGroup({
   findings,
   isOnly,
   onOpenSymbol,
+  onShowCycle,
 }: {
   type: string
   findings: RunFinding[]
   isOnly: boolean
   onOpenSymbol: (key: string) => void
+  onShowCycle: (finding: RunFinding) => void
 }) {
   const [extraRows, setExtraRows] = useState(0)
   const visible = findings.slice(
@@ -199,6 +214,7 @@ function FindingGroup({
             key={finding.finding_id}
             finding={finding}
             onOpenSymbol={onOpenSymbol}
+            onShowCycle={onShowCycle}
           />
         ))}
       </div>
@@ -221,12 +237,14 @@ export function FindingsTab({
   onTypeChange,
   searchQuery,
   onOpenSymbol,
+  onShowCycle,
 }: {
   findings: RunFinding[]
   type: string
   onTypeChange: (type: string) => void
   searchQuery: string
   onOpenSymbol: (key: string) => void
+  onShowCycle: (finding: RunFinding) => void
 }) {
   const [severity, setSeverity] = useState<SeverityFilter>("all")
   const [certainty, setCertainty] = useState<CertaintyFilter>("all")
@@ -243,6 +261,8 @@ export function FindingsTab({
       .sort((a, b) => a.label.localeCompare(b.label))
   }, [findings])
 
+  const cycleCount = findings.filter(isCycle).length
+
   /** Matching findings by type; the types with the most serious findings come first. */
   const groups = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
@@ -252,7 +272,9 @@ export function FindingsTab({
         (f) =>
           (severity === "all" || f.severity === severity) &&
           (certainty === "all" || f.certainty === certainty) &&
-          (type === "all" || f.type === type) &&
+          (type === "all" ||
+            f.type === type ||
+            (type === CYCLES_FILTER && isCycle(f))) &&
           (!q ||
             f.description.toLowerCase().includes(q) ||
             formatFindingType(f.type).toLowerCase().includes(q) ||
@@ -283,12 +305,31 @@ export function FindingsTab({
             className="border border-hairline bg-surface-white px-2.5 py-1.5 text-sm text-ink"
           >
             <option value="all">All types ({findings.length})</option>
+            {cycleCount > 0 && (
+              <option value={CYCLES_FILTER}>All cycles ({cycleCount})</option>
+            )}
             {typeOptions.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label} ({t.count})
               </option>
             ))}
           </select>
+          {cycleCount > 0 && (
+            <button
+              type="button"
+              aria-pressed={type === CYCLES_FILTER}
+              onClick={() =>
+                onTypeChange(type === CYCLES_FILTER ? "all" : CYCLES_FILTER)
+              }
+              className={`cursor-pointer border px-2.5 py-1 text-sm transition-colors ${
+                type === CYCLES_FILTER
+                  ? "border-accent/40 bg-accent-soft font-medium text-accent"
+                  : "border-hairline bg-surface-white text-ink hover:border-ink hover:bg-row-hover"
+              }`}
+            >
+              Only cycles ({cycleCount})
+            </button>
+          )}
           <FilterButtons
             label="Severity"
             options={SEVERITY_OPTIONS}
@@ -325,6 +366,7 @@ export function FindingsTab({
             findings={list}
             isOnly={groups.length === 1}
             onOpenSymbol={onOpenSymbol}
+            onShowCycle={onShowCycle}
           />
         ))
       )}

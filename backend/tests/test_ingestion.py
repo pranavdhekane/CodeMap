@@ -404,6 +404,35 @@ class IngestionApiTests(unittest.TestCase):
             )
         self.assertEqual(resp.status_code, 403)
 
+    def test_choose_local_folder(self):
+        def choose(**behaviour):
+            with (
+                mock.patch.object(analysis, "is_local_mode", return_value=True),
+                mock.patch.object(analysis, "choose_folder", **behaviour),
+            ):
+                return self.client.post("/api/local/choose-folder")
+
+        chosen = choose(return_value=self.sample_dir.name)
+        self.assertEqual(
+            chosen.json(), {"path": os.path.normpath(self.sample_dir.name), "python_files": 2}
+        )
+        self.assertEqual(choose(return_value=None).json(), {"path": None, "python_files": 0})
+        self.assertEqual(choose(side_effect=analysis.DialogAlreadyOpen).status_code, 409)
+        self.assertEqual(choose(side_effect=analysis.DialogUnavailable).status_code, 501)
+
+    def test_folder_window_never_opens_in_cloud_mode(self):
+        user = {"id": "11111111-1111-4111-8111-111111111111"}
+        with (
+            mock.patch.object(analysis, "is_local_mode", return_value=False),
+            mock.patch.object(analysis, "current_user", return_value=user),
+            mock.patch.object(analysis, "choose_folder") as choose,
+        ):
+            resp = self.client.post(
+                "/api/local/choose-folder", headers={"Authorization": "Bearer valid-token"}
+            )
+        self.assertEqual(resp.status_code, 403)
+        choose.assert_not_called()
+
     def test_local_folder_validation_errors(self):
         with mock.patch.object(analysis, "is_local_mode", return_value=True):
             missing = self.client.post(

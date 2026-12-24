@@ -1,4 +1,6 @@
 import type { AnalysisRunDetails, RunEdge, RunSymbol } from "@/api/projects"
+import type { Cycle } from "./cycles"
+import { shortName } from "./names"
 import type { RunIndex } from "./runIndex"
 
 /** Which nodes and relationships the graph draws. Drawing itself is in GraphCanvas. */
@@ -27,6 +29,8 @@ export interface GraphEdge {
   inLoop: boolean
   /** Import inside a function or under TYPE_CHECKING: it does not run at load time. */
   isDeferred: boolean
+  /** Both ends are in the same cycle. */
+  inCycle: boolean
 }
 
 export interface GroupStyle {
@@ -90,7 +94,20 @@ const MODE_RELATION: Record<GraphMode, RelationKind> = {
 }
 
 /** Every relationship with both ends in the project, including parent -> member. */
-export function buildRelations(run: AnalysisRunDetails, index: RunIndex) {
+export function buildRelations(
+  run: AnalysisRunDetails,
+  index: RunIndex,
+  cycles: Cycle[]
+) {
+  // A symbol is in at most one cycle of each kind: overlapping cycles are reported as one.
+  const cycleOf = {
+    imports: new Map<string, number>(),
+    calls: new Map<string, number>(),
+  }
+  for (const cycle of cycles) {
+    const map = cycle.graph === "import" ? cycleOf.imports : cycleOf.calls
+    for (const key of cycle.members) map.set(key, cycle.id)
+  }
   const relations: GraphEdge[] = []
   const seen = new Set<string>()
   const add = (edge: Omit<GraphEdge, "id">) => {
@@ -105,6 +122,10 @@ export function buildRelations(run: AnalysisRunDetails, index: RunIndex) {
       continue
     }
     const count = e.details?.count ?? 1
+    const cycle =
+      e.kind === "inherits" || e.source === e.target
+        ? undefined
+        : cycleOf[e.kind].get(e.source)
     add({
       source: e.source,
       target: e.target,
@@ -112,6 +133,10 @@ export function buildRelations(run: AnalysisRunDetails, index: RunIndex) {
       label: `${RELATION_LABELS[e.kind]}${e.kind === "calls" && count > 1 ? ` ×${count}` : ""}`,
       inLoop: Boolean(e.details?.in_loop),
       isDeferred: Boolean(e.details?.deferred || e.details?.typing_only),
+      inCycle:
+        cycle !== undefined &&
+        e.kind !== "inherits" &&
+        cycleOf[e.kind].get(e.target) === cycle,
     })
   }
   for (const s of run.symbols) {
@@ -128,6 +153,7 @@ export function buildRelations(run: AnalysisRunDetails, index: RunIndex) {
       label: RELATION_LABELS.contains,
       inLoop: false,
       isDeferred: false,
+      inCycle: false,
     })
   }
   return relations
@@ -191,6 +217,23 @@ export function startingNodes(
     ),
     total: drawn.length,
     unconnected: linked.length > 0 ? keysOf(ranked.slice(linked.length)) : [],
+  }
+}
+
+/** More circles than this cannot be read, even when only cycles are shown. */
+const CYCLE_NODE_LIMIT = 60
+
+/** Only the members of the given cycles, the smallest cycles first so they are shown whole. */
+export function cycleNodes(cycles: Cycle[]) {
+  const all = new Set(
+    [...cycles]
+      .sort((a, b) => a.members.length - b.members.length)
+      .flatMap((c) => c.members)
+  )
+  return {
+    keys: [...all].slice(0, CYCLE_NODE_LIMIT),
+    total: all.size,
+    unconnected: [] as string[],
   }
 }
 
@@ -259,15 +302,6 @@ export function wrapName(name: string): string {
     ...lines.slice(0, MAX_LINES - 1),
     `${lines[MAX_LINES - 1].slice(0, LINE_LENGTH - 1)}…`,
   ].join("\n")
-}
-
-/** `shop.orders.quote` -> `quote`. Special methods keep their class: `Cart.__init__`. */
-export function shortName(key: string): string {
-  const parts = key.split(".")
-  const name = parts[parts.length - 1]
-  return name.startsWith("__") && parts.length > 1
-    ? `${parts[parts.length - 2]}.${name}`
-    : name
 }
 
 export function buildGraph(

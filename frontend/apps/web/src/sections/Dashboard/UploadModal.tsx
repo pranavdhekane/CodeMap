@@ -22,11 +22,17 @@ import {
   uploadProjectZip,
   importGitProject,
   importLocalProject,
+  chooseLocalFolder,
   projectItemToUi,
 } from "@/api/projects"
 import { isLocalMode } from "@/config/mode"
-import { buildZipFromFolder, type PackedFolderResult } from "@/utils/folderZip"
-import { formatBytes } from "@/utils/format"
+import {
+  buildZipFromFolder,
+  readDroppedFolder,
+  type FolderFile,
+  type PackedFolderResult,
+} from "@/utils/folderZip"
+import { formatBytes, pluralize } from "@/utils/format"
 
 interface UploadModalProps {
   isOpen: boolean
@@ -71,6 +77,9 @@ export function UploadModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const [rawFile, setRawFile] = useState<File | null>(null)
+  const [isChoosing, setIsChoosing] = useState(false)
+  /** Chosen in the system's folder window (local mode); `localPath` holds its path. */
+  const [chosenFiles, setChosenFiles] = useState<number | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
   const [gitInput, setGitInput] = useState(initialGitInput)
   const [localPath, setLocalPath] = useState("")
@@ -102,14 +111,63 @@ export function UploadModal({
   }
 
   const handleFolderChosen = async (e: ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files
-    if (!fileList || fileList.length === 0) return
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ""
+    if (files.length === 0) return
+    await packFolder(() =>
+      Promise.resolve(
+        files.map((file) => ({
+          path: file.webkitRelativePath || file.name,
+          file,
+        }))
+      )
+    )
+  }
 
+  /** Local mode avoids the browser's picker: it adds an "Upload files?" box of its own. */
+  const browseFolder = async () => {
+    if (!localMode) {
+      folderInputRef.current?.click()
+      return
+    }
+    if (isChoosing) return
+    setIsChoosing(true)
+    setErrorMessage(null)
+    try {
+      const chosen = await chooseLocalFolder()
+      if (chosen.path && chosen.python_files === 0) {
+        setErrorMessage("That folder has no Python (.py) files in it.")
+      } else if (chosen.path) {
+        handleLocalPathChange(chosen.path)
+        setChosenFiles(chosen.python_files)
+      }
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not open a folder window."
+      )
+    } finally {
+      setIsChoosing(false)
+    }
+  }
+
+  const handleFolderDrop = async (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    setIsDragOver(false)
+    // The browser empties the drop as soon as this handler waits for anything.
+    const entry = e.dataTransfer.items[0]?.webkitGetAsEntry()
+    if (!entry?.isDirectory) {
+      setErrorMessage("Drop a folder here. For a .zip file, use the ZIP tab.")
+      return
+    }
+    await packFolder(() => readDroppedFolder(entry))
+  }
+
+  const packFolder = async (read: () => Promise<FolderFile[]>) => {
     setErrorMessage(null)
     setIsLoading(true)
     setLoadingLabel("Reading Python files from folder…")
     try {
-      const packed = await buildZipFromFolder(fileList)
+      const packed = await buildZipFromFolder(await read())
       setPackedFolder(packed)
       setLocalPath("")
       if (!hasCustomName) {
@@ -123,7 +181,6 @@ export function UploadModal({
     } finally {
       setIsLoading(false)
       setLoadingLabel("Analyzing your project…")
-      e.target.value = ""
     }
   }
 
@@ -162,6 +219,7 @@ export function UploadModal({
 
   const handleLocalPathChange = (val: string) => {
     setLocalPath(val)
+    setChosenFiles(null)
     setPackedFolder(null)
     setErrorMessage(null)
     if (!hasCustomName) {
@@ -262,7 +320,7 @@ export function UploadModal({
       return
     }
 
-    folderInputRef.current?.click()
+    await browseFolder()
   }
 
   const tabs: Array<{ id: SourceTab; label: string; icon: typeof FileArchive }> =
@@ -275,6 +333,8 @@ export function UploadModal({
         icon: FolderOpen,
       },
     ]
+
+  const hasFolder = packedFolder !== null || chosenFiles !== null
 
   const submitLabel = (() => {
     if (isLoading) return "Analyzing…"
@@ -489,7 +549,7 @@ export function UploadModal({
               >)}
             />
 
-            {localMode && !packedFolder && (
+            {localMode && !hasFolder && (
               <div className="space-y-2">
                 <label
                   htmlFor="local-path-input"
@@ -513,7 +573,7 @@ export function UploadModal({
               </div>
             )}
 
-            {localMode && !packedFolder && (
+            {localMode && !hasFolder && (
               <div className="flex items-center gap-3">
                 <span className="h-px flex-1 bg-hairline" />
                 <span className="font-mono text-xs text-muted-foreground">
@@ -523,7 +583,7 @@ export function UploadModal({
               </div>
             )}
 
-            {packedFolder ? (
+            {hasFolder ? (
               <div className="flex items-center justify-between gap-3 border border-hairline bg-surface-container-low/50 p-4">
                 <div className="flex min-w-0 items-center gap-3">
                   <FolderOpen
@@ -532,12 +592,18 @@ export function UploadModal({
                   />
                   <div className="flex min-w-0 flex-col">
                     <span className="truncate font-mono text-sm font-medium text-ink">
-                      {packedFolder.folderName}
+                      {packedFolder?.folderName ??
+                        localPath.split(/[\\/]/).filter(Boolean).at(-1)}
                     </span>
                     <span className="font-sans text-xs text-muted-foreground">
-                      {packedFolder.fileCount} .py/.pyi file
-                      {packedFolder.fileCount === 1 ? "" : "s"} ·{" "}
-                      {formatBytes(packedFolder.totalBytes)}
+                      {pluralize(
+                        packedFolder?.fileCount ?? chosenFiles ?? 0,
+                        "Python file"
+                      )}{" "}
+                      ·{" "}
+                      {packedFolder
+                        ? formatBytes(packedFolder.totalBytes)
+                        : localPath}
                     </span>
                   </div>
                 </div>
@@ -545,6 +611,8 @@ export function UploadModal({
                   type="button"
                   onClick={() => {
                     setPackedFolder(null)
+                    setChosenFiles(null)
+                    setLocalPath("")
                     if (!hasCustomName) setProjectName("")
                   }}
                   className="cursor-pointer border border-hairline bg-surface-white px-2.5 py-1 font-sans text-xs font-medium text-ink transition-colors hover:border-destructive/40 hover:bg-danger-soft hover:text-destructive"
@@ -554,7 +622,10 @@ export function UploadModal({
               </div>
             ) : (
               <div
-                onClick={() => folderInputRef.current?.click()}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleFolderDrop}
+                onClick={() => void browseFolder()}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(event) => {
@@ -563,17 +634,23 @@ export function UploadModal({
                     (event.key === "Enter" || event.key === " ")
                   ) {
                     event.preventDefault()
-                    folderInputRef.current?.click()
+                    void browseFolder()
                   }
                 }}
-                className="flex cursor-pointer flex-col items-center justify-center border border-dashed border-hairline-strong bg-surface-container-low/60 px-6 py-7 text-center transition-colors hover:border-ink hover:bg-row-hover"
+                className={`flex cursor-pointer flex-col items-center justify-center border border-dashed px-6 py-7 text-center transition-colors ${
+                  isDragOver
+                    ? "border-accent bg-accent-soft"
+                    : "border-hairline-strong bg-surface-container-low/60 hover:border-ink hover:bg-row-hover"
+                }`}
               >
                 <FolderOpen
                   className="mb-2.5 size-6 text-ink"
                   strokeWidth={1.5}
                 />
                 <p className="font-sans text-sm font-medium text-ink">
-                  {uploadModal.local.pickerLabel}
+                  {isChoosing
+                    ? uploadModal.local.pickerOpen
+                    : uploadModal.local.pickerLabel}
                 </p>
                 <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
                   {uploadModal.local.pickerHint}
