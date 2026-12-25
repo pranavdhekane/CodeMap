@@ -85,7 +85,7 @@ export function LoginPage({
     <div className="grid min-h-screen grid-cols-1 bg-paper text-ink lg:grid-cols-12">
       {/* Left: Form */}
       <div className="flex flex-col lg:col-span-6">
-        <header className="flex h-16 items-center justify-between border-b border-hairline px-5 md:px-10">
+        <header className="flex h-16 items-center justify-between border-b border-hairline px-5 md:px-10 min-[1600px]:px-14 min-[1920px]:px-20">
           <button
             type="button"
             onClick={onNavigateLanding}
@@ -102,8 +102,11 @@ export function LoginPage({
           </div>
         </header>
 
-        <main className="flex flex-1 items-center justify-center px-5 py-12 md:px-10">
-          <section className="w-full max-w-sm" aria-labelledby="auth-title">
+        <main className="flex flex-1 items-center justify-center px-5 py-12 md:px-10 min-[1600px]:px-14 min-[1920px]:px-20">
+          <section
+            className="w-full max-w-sm min-[1600px]:max-w-[420px]"
+            aria-labelledby="auth-title"
+          >
             <h1
               id="auth-title"
               className="font-sans text-3xl font-medium tracking-[-0.025em] text-ink"
@@ -273,16 +276,16 @@ export function LoginPage({
           </section>
         </main>
 
-        <footer className="px-5 pb-6 text-xs text-muted-foreground md:px-10">
+        <footer className="px-5 pb-6 text-xs text-muted-foreground md:px-10 min-[1600px]:px-14 min-[1920px]:px-20">
           {landingContent.footer.credit}
         </footer>
       </div>
 
       {/* Right: Inverted Artwork Panel */}
-      <aside className="hidden flex-col justify-between bg-canvas-bg p-10 text-canvas-ink lg:col-span-6 lg:flex">
+      <aside className="hidden flex-col justify-between bg-canvas-bg p-10 text-canvas-ink lg:col-span-6 lg:flex min-[1600px]:p-14 min-[1920px]:p-20">
         <Logo inverted />
 
-        <AstrolabeCycle className="mx-auto my-auto h-auto w-full max-w-md" />
+        <AstrolabeCycle className="mx-auto my-auto h-auto w-full max-w-md min-[1600px]:max-w-lg min-[1920px]:max-w-xl" />
 
         <p className="border-t border-canvas-hairline pt-5 text-xs text-canvas-muted">
           Saved run history, branch refresh, and automated GitHub Actions runs.

@@ -247,6 +247,29 @@
   }
 }
 
+@layer components {
+  .page-container {
+    width: 100%;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+
+  @media (min-width: 48rem) {
+    .page-container {
+      padding-inline: 2rem;
+    }
+  }
+
+  /* Scale smoothly beyond 13" laptop widths (1280-1536px stay unchanged). */
+  @media (min-width: 1600px) {
+    .page-container {
+      max-width: 140rem;
+      padding-inline: clamp(3rem, 6vw, 7.5rem);
+    }
+  }
+}
+
 .bg-canvas-grid {
   background-image: radial-gradient(var(--canvas-grid) 1px, transparent 1px);
   background-size: 22px 22px;

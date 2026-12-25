@@ -8,6 +8,7 @@ Update this file in every PR that finishes something. Keep it short and honest.
 ## Done
 
 - [x] Proposal officially approved by the review committee
+- [x] Large-screen responsiveness & Docs page accuracy pass: shared `.page-container` keeps 13" monitors (`1280–1536px`) unchanged and widens fluidly from `1600px+` (`padding-inline: clamp(3rem, 6vw, 7.5rem)`, `max-width: 140rem`); scaled graph chamber/inspector, Code docs sidebar/rows, heatmap label column, landing illustrations/type, and login layout on larger monitors; streamlined Docs page with a combined Desktop + CLI download card and aligned Previous versions ledger, a prominent "Works fully offline." band covering Windows app, CLI, and Cloud honestly, concise CLI install and copyable dark command blocks, compact tabs & input rules, tight CI steps, sticky-header scroll offset on `#ci-integration`, and the `exeSize` falsy guard.
 - [x] Complexity heatmap (new Heatmap tab): every function as a square, by file, light to dark by complexity.
 - [x] Folder groups in the graph: "Group by folder" draws one box per folder that opens and closes, for modules, functions and classes.
 - [x] Evaluation on requests, click, flask, httpx and rich against vulture and pydeps: `docs/EVALUATION.md`.
@@ -75,6 +76,7 @@ Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Changelog
 
+- 25 Dec 2026: scaled layout responsiveness for monitors wider than `1599px` (13" laptops untouched) and updated the Docs page with analysis overview, verified input limits/privacy notes, CLI details, and `#ci-integration` scroll offset fix.
 - 25 Dec 2026: removed the old Stitch mockups, empty placeholder folders and the template frontend README.
 - 25 Dec 2026: added the heatmap, folder groups in the graph, backend CI and the evaluation report; corrected page text.
 - 25 Dec 2026: added the CLI, its Windows build (`scripts/build_cli.py`), and its download in releases and on the Docs page.

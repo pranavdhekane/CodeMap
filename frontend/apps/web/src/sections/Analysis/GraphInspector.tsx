@@ -25,7 +25,9 @@ export function GraphInspector(props: GraphInspectorProps) {
   return (
     <aside
       className={`overflow-y-auto border-t border-canvas-hairline bg-canvas-panel p-4 lg:border-t-0 lg:border-l ${
-        props.hasExpandedLayout ? "min-h-0" : "max-h-[560px] lg:max-h-[720px]"
+        props.hasExpandedLayout
+          ? "min-h-0"
+          : "max-h-[560px] lg:max-h-[720px] min-[1600px]:max-h-[clamp(720px,74vh,980px)]"
       }`}
     >
       {props.symbol ? (

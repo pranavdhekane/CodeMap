@@ -104,7 +104,7 @@ export function Navbar({
 
   return (
     <header className="sticky top-0 z-40 border-b border-hairline bg-paper">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
+      <div className="page-container flex h-16 items-center justify-between gap-4">
         <a
           href="#overview"
           aria-label="CodeMap home"

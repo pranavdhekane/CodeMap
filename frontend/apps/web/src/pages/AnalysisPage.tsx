@@ -346,7 +346,7 @@ export function AnalysisPage({
     <PageShell
       isAuthenticated={!isLocal}
       activePage="analysis"
-      mainClassName="mx-auto flex w-full max-w-6xl flex-grow flex-col px-5 py-6 md:px-8 md:py-10"
+      mainClassName="page-container flex flex-grow flex-col py-6 md:py-10"
       onNavigateLanding={onNavigateLanding}
       onNavigateDashboard={onNavigateDashboard}
       onNavigateDocs={onNavigateDocs}

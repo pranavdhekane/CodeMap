@@ -63,7 +63,7 @@ export function DocsTab(props: DocsTabProps) {
               return (
                 <li
                   key={file.file_id}
-                  className="grid gap-x-6 gap-y-1 py-2.5 text-sm md:grid-cols-[14rem_minmax(0,1fr)_5rem]"
+                  className="grid gap-x-6 gap-y-1 py-2.5 text-sm md:grid-cols-[14rem_minmax(0,1fr)_5rem] min-[1600px]:grid-cols-[18rem_minmax(0,1fr)_6rem]"
                 >
                   {module ? (
                     <SymbolLink
@@ -452,7 +452,7 @@ function ModulePage({
   }, [openKey, module.stable_key])
 
   return (
-    <div className="mt-6 grid gap-10 lg:grid-cols-[13rem_minmax(0,1fr)]">
+    <div className="mt-6 grid gap-10 lg:grid-cols-[13rem_minmax(0,1fr)] min-[1600px]:grid-cols-[15.5rem_minmax(0,1fr)] min-[1600px]:gap-12 min-[1920px]:grid-cols-[17.5rem_minmax(0,1fr)]">
       <FileNav
         files={files}
         index={index}

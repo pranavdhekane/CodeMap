@@ -196,7 +196,7 @@ export function DashboardPage({
     <PageShell
       isAuthenticated={!isLocal}
       activePage="dashboard"
-      mainClassName="mx-auto flex w-full max-w-6xl flex-grow flex-col px-5 py-8 md:px-8 md:py-12"
+      mainClassName="page-container flex flex-grow flex-col py-8 md:py-12"
       onNavigateLanding={onNavigateLanding}
       onNavigateDocs={onNavigateDocs}
       onNavigateIntegrations={onNavigateIntegrations}
