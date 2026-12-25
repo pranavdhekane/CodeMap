@@ -30,6 +30,10 @@
   --color-surface-container-low: var(--surface-subtle);
   --color-button-hover: var(--primary-hover);
   --color-row-hover: var(--surface-hover);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
   --color-canvas-bg: var(--canvas-bg);
   --color-canvas-panel: var(--canvas-panel);
   --color-canvas-ink: var(--canvas-ink);
@@ -73,6 +77,11 @@
 
 :root {
   color-scheme: light;
+  /* Complexity heatmap, low to high. One hue; each theme has its own checked steps. */
+  --heat-1: #f0926a;
+  --heat-2: #dd5f30;
+  --heat-3: #b0380f;
+  --heat-4: #6b1f05;
   --editorial-paper: #ffffff;
   --editorial-ink: #1a1a1a;
   --editorial-hairline: #e5e5e5;
@@ -120,6 +129,10 @@
 
 .dark {
   color-scheme: dark;
+  --heat-1: #7a3a22;
+  --heat-2: #b04a22;
+  --heat-3: #f15a24;
+  --heat-4: #ffc4a8;
   --editorial-paper: #121214;
   --editorial-ink: #f5f5f5;
   --editorial-hairline: #2c2c30;

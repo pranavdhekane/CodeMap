@@ -12,6 +12,8 @@ export interface AppRelease {
   exeUrl: string | null
   exeName: string | null
   exeSize: number | null
+  cliUrl: string | null
+  cliSize: number | null
 }
 
 interface GitHubAsset {
@@ -31,7 +33,7 @@ interface GitHubRelease {
   assets: GitHubAsset[]
 }
 
-/** Fetch published CodeMap releases and their Windows .exe assets from GitHub. */
+/** Fetch published CodeMap releases with their Windows app (.exe) and CLI (.zip) from GitHub. */
 export async function fetchReleases(): Promise<AppRelease[]> {
   const res = await fetch(
     `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=15`,
@@ -47,6 +49,9 @@ export async function fetchReleases(): Promise<AppRelease[]> {
       const exe = release.assets.find((asset) =>
         asset.name.toLowerCase().endsWith(".exe")
       )
+      const cli = release.assets.find((asset) =>
+        asset.name.startsWith("codemap-cli")
+      )
       return {
         tag: release.tag_name,
         name: release.name?.trim() || release.tag_name,
@@ -57,6 +62,8 @@ export async function fetchReleases(): Promise<AppRelease[]> {
         exeUrl: exe?.browser_download_url ?? null,
         exeName: exe?.name ?? null,
         exeSize: exe?.size ?? null,
+        cliUrl: cli?.browser_download_url ?? null,
+        cliSize: cli?.size ?? null,
       }
     })
 }

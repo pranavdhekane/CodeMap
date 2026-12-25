@@ -1,7 +1,7 @@
 """CodeMap algorithm engine."""
 
 from .base import Algorithm
-from .engine import AFTER_RUN_HOOKS, execute, run_now, submit
+from .engine import AFTER_RUN_HOOKS, analyze, execute, run_now, submit
 from .registry import get_algorithm, list_algorithms, register
 from .schemas import (
     AlgorithmInput,
@@ -18,5 +18,5 @@ __all__ = [
     "Algorithm", "AlgorithmInput", "AlgorithmOutput", "FileOut", "SymbolOut",
     "SignatureItem", "EdgeOut", "FindingOut", "ValidationError", "AFTER_RUN_HOOKS",
     "register", "get_algorithm", "list_algorithms",
-    "submit", "execute", "run_now",
+    "analyze", "submit", "execute", "run_now",
 ]

@@ -51,7 +51,7 @@ export const dashboardContent = {
       idlePrimary: "Drop a",
       idleBadge: ".zip",
       idleSecondary: "here or click to browse",
-      constraint: "Max 50 MB compressed · Python projects only",
+      constraint: "Python projects only",
     },
     git: {
       label: "Repository URL or owner/repo",
@@ -68,7 +68,7 @@ export const dashboardContent = {
       divider: "or",
       pickerOpen: "Choose a folder in the window that opened…",
       pickerLabel: "Drop your project folder here or click to browse",
-      pickerHint: `Packages .py and .pyi files (max 50 MB uncompressed). Skips ${IGNORED_DIRS_LABEL}.`,
+      pickerHint: `Packages .py and .pyi files. Skips ${IGNORED_DIRS_LABEL}.`,
       pickerBtn: "Browse folder",
       submit: "Analyze folder",
     },

@@ -1,12 +1,19 @@
 # CodeMap: Status
 
-Last updated: 24 Dec 2026
-Current week: **Week 1 (setup)**
+Last updated: 25 Dec 2026
+Current phase: **scope built, evaluation done, final fixes and report**
 
 Update this file in every PR that finishes something. Keep it short and honest.
 
 ## Done
 
+- [x] Proposal officially approved by the review committee
+- [x] Complexity heatmap (new Heatmap tab): every function as a square, by file, light to dark by complexity.
+- [x] Folder groups in the graph: "Group by folder" draws one box per folder that opens and closes, for modules, functions and classes.
+- [x] Evaluation on requests, click, flask, httpx and rich against vulture and pydeps: `docs/EVALUATION.md`.
+- [x] Backend, CLI and engine tests run on every pull request (`.github/workflows/backend-ci.yml`).
+- [x] Page text matches what works: no "API key" on the home page, no AI in the docs.
+- [x] Offline CLI (`backend/cli/`, `codemap-cli analyze <folder>`): text summary, markdown onboarding report or full JSON from the same engine as the app. Analysis never uses the network; `codemap-cli update` is the only command that does. Install steps are in `--help`, the Docs page and the README. Each release now carries `codemap-cli-windows.zip` next to `CodeMap.exe`, and the Docs page offers the download.
 - [x] Cycle filters on Findings and the graph, sharp graph text at every zoom, the system folder window without the browser's "Upload files?" box in local mode (`POST /api/local/choose-folder`), and folders can be dropped on the Add project dialog.
 - [x] `basic_algo_3` (new default algorithm): `basic_algo_2` plus plain-language documentation for every file, class and function (what it does, inputs, results, errors, side effects, steps in order), written by rules without AI (`backend/core/analyzers/_explain.py`). Shown in the new Code docs tab (replaces Modules) and at the end of the project guide. No new migration. In cloud mode, texts and numbers from the code are hidden in it.
 - [x] First-look pass: Overview opens with "Start here" and leaves tests out, the export is a plain-language project guide (`.md`), the graph uses the app's own colours, and the whole app uses only Space Grotesk and Newsreader.
@@ -27,7 +34,6 @@ Update this file in every PR that finishes something. Keep it short and honest.
 - [x] 6 week plan drafted
 - [x] Folder structure and `.gitignore` added
 - [x] Frontend scaffolded: Turborepo + npm workspaces, `apps/web` (Vite, React 19, TypeScript strict), `packages/ui` (shadcn/ui, Tailwind v4), eslint and prettier configured
-- [x] Stitch design samples (landing, login, dashboard) and prompts stored in `frontend/stitch_samples/`
 - [x] `frontend/DESIGN.md` written: design rules, product rules, component and animation specs, known gaps in the samples
 - [x] Frontend: design tokens (colours, fonts, surfaces, radius) as CSS variables mapped to Tailwind v4 in `packages/ui/src/styles/globals.css`
 - [x] Frontend: two self-hosted fonts for offline use: Space Grotesk for all text, Newsreader for the `CodeMap.` wordmark and italic accent words
@@ -45,34 +51,33 @@ Update this file in every PR that finishes something. Keep it short and honest.
 
 ## In progress
 
-- [ ] Faculty review of proposal (pending)
 
-## Next up (Week 1)
+## Next up
 
-- [ ] Create GitHub repo and add collaborator
-- [ ] Turn on branch protection for `main` (require PR)
-- [ ] Remove the stray `frontend/.git` folder left by the scaffold (the repo root is the only git repo)
-- [ ] Set up black, ruff, pytest (eslint and prettier are done for the frontend)
-- [ ] Add 2 to 3 small sample projects in `samples/`
-- [ ] Design graph data model (nodes, edges)
+- [ ] Publish a release that includes the CLI, then check `codemap-cli update` against it
+- [ ] Suggest which edge to break in a circular dependency (M3a)
+- [ ] Nesting depth of branches, not only of loops (M3c)
+- [ ] List everything a change can affect, not only the count and direct callers (M3d)
+- [ ] Fewer false dead-code findings in libraries and conditional imports (see `docs/EVALUATION.md`)
+- [ ] Set up black and ruff
 
 ## Progress by module
 
 | Module | Status |
 |---|---|
-| M1 Ingestion and user management | In progress (Supabase auth & Local mode route map completed) |
+| M1 Ingestion and user management | Done. No profile page, on purpose: accounts and saved projects cover the need |
 | M2 Parser and graph engine | Done for Python (`basic_algo_3` runs the `Main_Algo_draft` pipeline) |
-| M3 Analyzers | Done: cycles, dead code, complexity, blast radius, loops |
+| M3 Analyzers | Mostly done: cycles, dead code, complexity, blast radius count, loops. Open: edge to break, nesting depth, full blast radius list |
 | M4 Docs and report | Done: project guide (`.md`), code docs for every file, class and function |
-| M5 Dashboard and CLI | In progress (frontend Landing, Login, and Dashboard UI completed) |
+| M5 Dashboard and CLI | Done: dashboard, graph with folder groups, heatmap, history, export, CLI |
+| Evaluation | Done: `docs/EVALUATION.md` |
 
-## Blockers / questions
-
-- Cloud mode: `/api/analyze` takes a server-side `project_path`. Fine for local mode; before cloud mode ships, replace it with the safe zip upload (week 5).
-- Confirm with the faculty guide that the optional AI toggle is fine alongside the rule-based engine.
 
 ## Changelog
 
+- 25 Dec 2026: removed the old Stitch mockups, empty placeholder folders and the template frontend README.
+- 25 Dec 2026: added the heatmap, folder groups in the graph, backend CI and the evaluation report; corrected page text.
+- 25 Dec 2026: added the CLI, its Windows build (`scripts/build_cli.py`), and its download in releases and on the Docs page.
 - 24 Dec 2026: faster cloud mode. The Vercel backend runs in Sydney (`vercel.json`), next to the Supabase database; Supabase connections are reused, independent queries run at the same time, the project list needs one query for all runs, and pages open without waiting for the sign-in check.
 - 24 Dec 2026: cycles can be filtered and shown on the graph, graph names are no longer blurry, and a project folder can be dropped on the Add project dialog.
 - 24 Dec 2026: added `basic_algo_3` and the Code docs tab. Projects analyzed earlier need a new analysis to get the step-by-step docs.

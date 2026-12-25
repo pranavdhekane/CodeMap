@@ -6,14 +6,41 @@ Algorithms never touch the database. They only turn input into output.
 import logging
 
 from . import db
+from .base import Algorithm
 from .registry import get_algorithm
-from .schemas import AlgorithmOutput
+from .schemas import AlgorithmInput, AlgorithmOutput
 from .validation import ValidationError, validate_project_path
 
 log = logging.getLogger("codemap.engine")
 
 # Extra tasks that run after every run (success or failure). Each gets the run_id.
 AFTER_RUN_HOOKS: list = []
+
+
+def _validate_input(algo: Algorithm, raw_input: dict) -> AlgorithmInput:
+    try:
+        data = algo.input_model.model_validate(raw_input)
+    except Exception as error:
+        raise ValidationError(f"Invalid input: {error}") from error
+    data.project_path = validate_project_path(data.project_path)
+    return data
+
+
+def _run_checked(algo: Algorithm, data: AlgorithmInput) -> AlgorithmOutput:
+    """Run the algorithm and check its output against the shared format."""
+    result = algo.run(data)
+    if isinstance(result, AlgorithmOutput):
+        result = result.model_dump()
+    output = AlgorithmOutput.model_validate(result)
+    if output.algorithm != algo.name:
+        raise ValueError("Output 'algorithm' does not match the algorithm name")
+    return output
+
+
+def analyze(algorithm_name: str, raw_input: dict) -> AlgorithmOutput:
+    """Validate and run without storing anything (used by the CLI)."""
+    algo = get_algorithm(algorithm_name)
+    return _run_checked(algo, _validate_input(algo, raw_input))
 
 
 def submit(
@@ -35,11 +62,7 @@ def submit(
     algo = get_algorithm(algorithm_name)  # KeyError if unknown
     if db.get_project(project_id) is None:
         raise ValidationError(f"Project {project_id} does not exist")
-    try:
-        data = algo.input_model.model_validate(raw_input)
-    except Exception as error:
-        raise ValidationError(f"Invalid input: {error}") from error
-    data.project_path = validate_project_path(data.project_path)
+    data = _validate_input(algo, raw_input)
 
     run_id = db.create_run(
         project_id,
@@ -57,15 +80,7 @@ def execute(run_id: int, algorithm_name: str, validated_input: dict) -> None:
     try:
         db.set_status(run_id, "running")
         algo = get_algorithm(algorithm_name)
-        data = algo.input_model.model_validate(validated_input)
-
-        result = algo.run(data)
-        if isinstance(result, AlgorithmOutput):
-            result = result.model_dump()
-        output = AlgorithmOutput.model_validate(result)  # strict format check
-        if output.algorithm != algo.name:
-            raise ValueError("Output 'algorithm' does not match the algorithm name")
-
+        output = _run_checked(algo, algo.input_model.model_validate(validated_input))
         db.save_results(run_id, output)
     except Exception:
         log.exception("Run %s failed", run_id)
@@ -89,7 +104,7 @@ def run_now(
     git_ref: str | None = None,
     event_name: str | None = None,
 ) -> int:
-    """Submit and execute in one go (used by tests and the CLI)."""
+    """Submit and execute in one go (used by tests and the API)."""
     run_id, data = submit(
         algorithm_name,
         project_id,

@@ -128,21 +128,27 @@ export function LandingPage({
               in one view.
             </h2>
             <p className="mt-4 text-[15px] leading-[1.7] text-canvas-muted">
-              Navigate an inherited codebase with interactive maps, structured
-              findings, and JSON export.
+              Navigate an inherited codebase with interactive maps, a complexity
+              heatmap, and plain-language docs for every function.
             </p>
             <div className="mt-6 space-y-2.5 border-t border-canvas-hairline pt-5 text-xs text-canvas-muted">
               <div className="flex items-center gap-2.5">
                 <span className="font-mono text-canvas-accent">01</span>
-                <span>Import and call graphs with node inspection</span>
+                <span>
+                  Import, call, and class graphs you can group by folder
+                </span>
               </div>
               <div className="flex items-center gap-2.5">
                 <span className="font-mono text-canvas-accent">02</span>
-                <span>Circular dependency, recursion, and dead code findings</span>
+                <span>
+                  Circular dependency, complexity, and dead code findings
+                </span>
               </div>
               <div className="flex items-center gap-2.5">
                 <span className="font-mono text-canvas-accent">03</span>
-                <span>Searchable modules, symbols, and JSON export</span>
+                <span>
+                  Code docs, a downloadable project guide, and JSON export
+                </span>
               </div>
               <div className="flex items-center gap-2.5">
                 <span className="font-mono text-canvas-accent">04</span>
@@ -253,14 +259,15 @@ export function LandingPage({
                 </h2>
                 <p className="mt-3 max-w-sm text-sm leading-[1.7] text-canvas-muted">
                   Download CodeMap for Windows to analyze folders, ZIPs, or Git
-                  repos offline with no account required.
+                  repos on your computer with no account required, or use the
+                  command-line version in a terminal.
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigateDocs?.()}
                   className="mt-6 cursor-pointer border border-canvas-ink bg-transparent px-6 py-2 font-sans text-[13px] font-medium text-canvas-ink transition-colors hover:bg-canvas-ink hover:text-canvas-bg"
                 >
-                  Download CodeMap.exe →
+                  Windows downloads →
                 </button>
               </div>
 
@@ -272,7 +279,7 @@ export function LandingPage({
                 </h2>
                 <p className="mt-3 max-w-sm text-sm leading-[1.7] text-canvas-muted">
                   Sign in for saved run history, multi-branch refresh, and
-                  GitHub Actions CI updates via API key.
+                  automatic updates from GitHub Actions.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center gap-4">
                   <button

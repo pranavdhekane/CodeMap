@@ -83,6 +83,24 @@ function canvasStyle(): StylesheetJson {
         "overlay-opacity": 0,
       },
     },
+    {
+      selector: "node[?isFolder]",
+      style: { shape: "round-rectangle", "border-style": "dashed" },
+    },
+    {
+      // An open folder: a box around its symbols with the name on top.
+      selector: ":parent",
+      style: {
+        "background-color": token("--canvas-panel"),
+        "background-opacity": 0.6,
+        "border-width": 1,
+        padding: "28px",
+        "text-valign": "top",
+        "text-halign": "center",
+        "text-margin-y": -6,
+        "text-max-width": "600px",
+      },
+    },
     { selector: "edge[?inLoop]", style: { width: 4 } },
     { selector: "edge[?isDeferred]", style: { "line-style": "dashed" } },
     { selector: ".faded", style: { opacity: 0.15 } },
@@ -173,7 +191,10 @@ function withFixedRandom(layout: () => void) {
 
 /** Arrange the nodes, and slide them to their new places when `animate` is set. */
 function runLayout(cy: Core, animate: boolean) {
-  const before = new Map(cy.nodes().map((n) => [n.id(), { ...n.position() }]))
+  // Moving a box moves what is in it, so only the nodes themselves are placed.
+  const leaves = cy.nodes(":childless")
+  const hasBoxes = cy.nodes(":parent").nonempty()
+  const before = new Map(leaves.map((n) => [n.id(), { ...n.position() }]))
   const options = {
     name: "fcose",
     // When expanding, start from the current picture instead of a new one.
@@ -184,14 +205,21 @@ function runLayout(cy: Core, animate: boolean) {
     idealEdgeLength: 90,
     nodeRepulsion: 9000,
     gravity: 0.6,
+    // Keeps connected nodes of different sizes apart when `separateNodes` cannot run.
+    ...(hasBoxes && { nodeSeparation: 150, idealEdgeLength: 140 }),
   } as cytoscape.LayoutOptions
   withFixedRandom(() => cy.layout(options).run())
-  separateNodes(cy)
-  gatherComponents(cy)
+  if (hasBoxes) {
+    cy.nodes(":parent").forEach((box) => separateNodes(box.children()))
+    separateBoxes(cy)
+  } else {
+    separateNodes(cy.nodes())
+    gatherComponents(cy)
+  }
   fitGraph(cy)
 
   if (!animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return
-  cy.nodes().forEach((node) => {
+  leaves.forEach((node) => {
     const position = { ...node.position() }
     node.position(before.get(node.id())!)
     node.animate({ position }, { duration: 300 })
@@ -201,8 +229,8 @@ function runLayout(cy: Core, animate: boolean) {
 const NODE_GAP = 46
 
 /** The force layout can leave circles overlapping: push those pairs apart. */
-function separateNodes(cy: Core) {
-  const circles = cy.nodes().map((node) => ({
+function separateNodes(nodes: cytoscape.NodeCollection) {
+  const circles = nodes.map((node) => ({
     node,
     ...node.position(),
     radius: node.width() / 2,
@@ -227,6 +255,40 @@ function separateNodes(cy: Core) {
     if (!hasMoved) break
   }
   for (const { node, x, y } of circles) node.position({ x, y })
+}
+
+/** Push overlapping folders apart, along the side where they overlap least. */
+function separateBoxes(cy: Core) {
+  const boxes = cy
+    .nodes(":orphan")
+    .map((node) => ({ node, ...node.boundingBox(), dx: 0, dy: 0 }))
+  for (let round = 0; round < 200; round++) {
+    let hasMoved = false
+    boxes.forEach((a, i) => {
+      for (const b of boxes.slice(i + 1)) {
+        const x =
+          Math.min(a.x2 + a.dx, b.x2 + b.dx) -
+          Math.max(a.x1 + a.dx, b.x1 + b.dx) +
+          NODE_GAP
+        const y =
+          Math.min(a.y2 + a.dy, b.y2 + b.dy) -
+          Math.max(a.y1 + a.dy, b.y1 + b.dy) +
+          NODE_GAP
+        if (x <= 0.5 || y <= 0.5) continue
+        const axis = x < y ? "dx" : "dy"
+        const middle = (box: typeof a) =>
+          axis === "dx"
+            ? box.x1 + box.x2 + 2 * box.dx
+            : box.y1 + box.y2 + 2 * box.dy
+        const shift = (Math.min(x, y) / 2) * (middle(a) <= middle(b) ? 1 : -1)
+        a[axis] -= shift
+        b[axis] += shift
+        hasMoved = true
+      }
+    })
+    if (!hasMoved) break
+  }
+  for (const { node, dx, dy } of boxes) node.shift({ x: dx, y: dy })
 }
 
 /** Unlinked parts of the graph drift apart, which shrinks everything: move them closer. */
@@ -285,10 +347,15 @@ function fitGraph(cy: Core) {
   }
 }
 
-/** Start new nodes beside a neighbour that is already drawn. */
-function placeNewNodes(cy: Core, added: string[]) {
+/** Start new nodes in their folder, or beside a neighbour that is already drawn. */
+function placeNewNodes(
+  cy: Core,
+  added: string[],
+  folderPositions: Map<string, cytoscape.Position>
+) {
   added.forEach((id, i) => {
     const node = cy.getElementById(id)
+    if (node.isParent()) return
     // A spiral, so they do not start on top of each other.
     const angle = i * 2.4
     const radius = 90 * Math.sqrt(i + 1)
@@ -296,7 +363,9 @@ function placeNewNodes(cy: Core, added: string[]) {
       .neighborhood()
       .nodes()
       .filter((n) => !added.includes(n.id()))
-    const origin = near.nonempty() ? near[0].position() : { x: 0, y: 0 }
+    const origin =
+      folderPositions.get(node.data("parent") as string) ??
+      (near.nonempty() ? near[0].position() : { x: 0, y: 0 })
     node.position({
       x: origin.x + radius * Math.cos(angle),
       y: origin.y + radius * Math.sin(angle),
@@ -372,6 +441,13 @@ export function GraphCanvas({
     const wanted = new Set([...nodes, ...edges].map((e) => e.id))
     const isFirstDraw = cy.nodes().empty()
     const added: string[] = []
+    const folderPositions = new Map(
+      cy.nodes("[?isFolder]").map((n) => [n.id(), { ...n.position() }])
+    )
+    // Closing a folder leaves a hole, unlike hiding a kind of relationship.
+    const hasClosed = nodes.some(
+      (n) => n.folder && !n.folder.isOpen && cy.getElementById(n.id).isParent()
+    )
     cy.batch(() => {
       cy.elements()
         .filter((el) => !wanted.has(el.id()))
@@ -383,6 +459,8 @@ export function GraphCanvas({
           color: node.color,
           ink: node.ink,
           border: node.border,
+          isFolder: Boolean(node.folder),
+          ...(node.parent && { parent: node.parent }),
           size: Math.min(132, 98 + 6 * Math.sqrt(node.degree)),
         }
         const existing = cy.getElementById(node.id)
@@ -393,13 +471,15 @@ export function GraphCanvas({
         }
       }
       for (const edge of edges) {
-        if (cy.getElementById(edge.id).empty()) {
-          cy.add({ group: "edges", data: { ...edge } })
-        }
+        const existing = cy.getElementById(edge.id)
+        if (existing.nonempty()) {
+          const { label, inLoop, isDeferred, inCycle } = edge
+          existing.data({ label, inLoop, isDeferred, inCycle })
+        } else cy.add({ group: "edges", data: { ...edge } })
       }
     })
-    if (added.length > 0) {
-      if (!isFirstDraw) placeNewNodes(cy, added)
+    if (added.length > 0 || hasClosed) {
+      if (!isFirstDraw) placeNewNodes(cy, added, folderPositions)
       runLayout(cy, !isFirstDraw)
     }
   }, [nodes, edges])
@@ -413,11 +493,12 @@ export function GraphCanvas({
       if (selectedKey) cy.getElementById(selectedKey).addClass("selected")
       const active = activeKey ? cy.getElementById(activeKey) : cy.collection()
       if (active.nonempty()) {
-        const near = active.closedNeighborhood()
-        cy.elements().not(near).addClass("faded")
+        const near = active.union(active.descendants()).closedNeighborhood()
+        // Fading a box would also fade what is in it.
+        cy.elements().not(near).not(":parent").addClass("faded")
         near.edges().addClass("near")
       } else if (matches) {
-        cy.nodes()
+        cy.nodes(":childless")
           .filter((n) => !matches.has(n.id()))
           .addClass("faded")
         cy.edges().addClass("faded")
@@ -455,13 +536,19 @@ export function GraphCanvas({
       />
       {hovered && (
         <div className="pointer-events-none absolute top-3 left-3 max-w-72 border border-canvas-hairline bg-canvas-panel px-3 py-2 text-xs text-canvas-muted">
-          <p className="font-mono break-all text-canvas-ink">{hovered.id}</p>
+          <p className="font-mono break-all text-canvas-ink">{hovered.name}</p>
           <p className="font-mono break-all">
-            {hovered.symbol.kind} · {symbolLocation(hovered.symbol)}
+            {hovered.symbol
+              ? `${hovered.symbol.kind} · ${symbolLocation(hovered.symbol)}`
+              : "folder"}
           </p>
           <p>
-            {pluralize(hovered.degree, "relationship")} shown · double-click to
-            expand
+            {pluralize(hovered.degree, "relationship")} shown · double-click to{" "}
+            {hovered.folder
+              ? hovered.folder.isOpen
+                ? "close"
+                : "open"
+              : "expand"}
           </p>
         </div>
       )}

@@ -16,6 +16,7 @@ import { OverviewTab } from "@/sections/Analysis/OverviewTab"
 import { FindingsTab } from "@/sections/Analysis/FindingsTab"
 import { DocsTab } from "@/sections/Analysis/DocsTab"
 import { SymbolsTab } from "@/sections/Analysis/SymbolsTab"
+import { HeatmapTab } from "@/sections/Analysis/HeatmapTab"
 import { ChangesTab } from "@/sections/Analysis/ChangesTab"
 import { buildGuide } from "@/sections/Analysis/guideMarkdown"
 import {
@@ -63,13 +64,14 @@ interface AnalysisPageProps {
 }
 
 type TabType =
-  "overview" | "docs" | "graph" | "findings" | "symbols" | "changes"
+  "overview" | "docs" | "graph" | "heatmap" | "findings" | "symbols" | "changes"
 
 const SEARCH_LABELS: Partial<Record<TabType, string>> = {
   graph: "Find in graph",
   findings: "Filter findings",
   docs: "Search the docs",
   symbols: "Filter symbols",
+  heatmap: "Filter heatmap",
 }
 
 function downloadFile(name: string, content: string, type: string) {
@@ -633,6 +635,7 @@ export function AnalysisPage({
                   ["overview", "Overview"],
                   ["docs", "Code docs"],
                   ["graph", "Graph"],
+                  ["heatmap", "Heatmap"],
                   ["findings", `Findings (${run.findings.length})`],
                   ["symbols", `Symbols (${run.symbols.length})`],
                   ["changes", "Changes"],
@@ -741,6 +744,14 @@ export function AnalysisPage({
 
           {activeTab === "symbols" && (
             <SymbolsTab
+              symbols={run.symbols}
+              searchQuery={searchQuery}
+              onOpenSymbol={openSymbol}
+            />
+          )}
+
+          {activeTab === "heatmap" && (
+            <HeatmapTab
               symbols={run.symbols}
               searchQuery={searchQuery}
               onOpenSymbol={openSymbol}
