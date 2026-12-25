@@ -11,7 +11,7 @@ export function Footer({ onNavigateDocs }: FooterProps) {
   const isLocal = isLocalMode()
   return (
     <footer className="mt-auto border-t border-hairline bg-paper">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-7 sm:flex-row sm:items-center sm:justify-between md:px-8">
+      <div className="page-container flex flex-col gap-3 py-7 sm:flex-row sm:items-center sm:justify-between">
         <Logo />
         <p className="text-xs text-muted-foreground">
           {landingContent.footer.credit}

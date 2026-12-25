@@ -59,11 +59,11 @@ export function LandingPage({
     >
       {/* Band 1 — Light: Image left, text right */}
       <section id="overview" className="w-full bg-paper text-ink">
-        <div className="mx-auto grid min-h-[480px] max-w-6xl grid-cols-1 items-center gap-12 px-5 py-16 md:grid-cols-2 md:px-8 md:py-24">
-          <ConstellationCompass className="mx-auto h-auto w-full max-w-[440px]" />
+        <div className="page-container grid min-h-[480px] grid-cols-1 items-center gap-12 py-16 md:grid-cols-2 md:py-24 min-[1600px]:min-h-[580px] min-[1600px]:gap-16 min-[1600px]:py-28 min-[1920px]:min-h-[680px] min-[1920px]:gap-20">
+          <ConstellationCompass className="mx-auto h-auto w-full max-w-[440px] min-[1600px]:max-w-[560px] min-[1920px]:max-w-[660px] min-[2240px]:max-w-[740px]" />
 
-          <div className="max-w-md md:ml-auto md:text-right">
-            <h1 className="font-sans text-[38px] leading-[1.06] font-medium tracking-[-0.03em] text-ink md:text-[50px]">
+          <div className="max-w-md md:ml-auto md:text-right min-[1600px]:max-w-lg min-[1920px]:max-w-xl">
+            <h1 className="font-sans text-[38px] leading-[1.06] font-medium tracking-[-0.03em] text-ink md:text-[50px] min-[1600px]:text-[56px] min-[1920px]:text-[64px]">
               Understand any Python project{" "}
               <em className="font-accent font-normal text-accent">
                 like a map.
@@ -85,7 +85,7 @@ export function LandingPage({
                 onChange={(e) => setRepoInput(e.target.value)}
                 placeholder="owner/repo or Git URL"
                 aria-label="Public Git repository URL or owner/repo"
-                className="h-10 w-56 font-mono text-xs"
+                className="h-10 w-56 font-mono text-xs min-[1600px]:w-68 min-[1920px]:w-76"
               />
               <button
                 type="submit"
@@ -118,9 +118,9 @@ export function LandingPage({
 
       {/* Band 2 — Dark: Text left, image right */}
       <section id="features" className="w-full bg-canvas-bg text-canvas-ink">
-        <div className="mx-auto grid min-h-[440px] max-w-6xl grid-cols-1 items-center gap-12 px-5 py-16 md:grid-cols-2 md:px-8 md:py-24">
-          <div className="order-2 max-w-md md:order-1">
-            <h2 className="font-sans text-3xl leading-[1.1] font-medium tracking-[-0.03em] md:text-[38px]">
+        <div className="page-container grid min-h-[440px] grid-cols-1 items-center gap-12 py-16 md:grid-cols-2 md:py-24 min-[1600px]:min-h-[520px] min-[1600px]:gap-16 min-[1600px]:py-28 min-[1920px]:gap-20">
+          <div className="order-2 max-w-md md:order-1 min-[1600px]:max-w-lg min-[1920px]:max-w-xl">
+            <h2 className="font-sans text-3xl leading-[1.1] font-medium tracking-[-0.03em] md:text-[38px] min-[1600px]:text-[44px] min-[1920px]:text-[50px]">
               See every import, call, and{" "}
               <em className="font-accent font-normal text-canvas-accent">
                 tangle
@@ -168,17 +168,17 @@ export function LandingPage({
             </button>
           </div>
 
-          <AstrolabeCycle className="order-1 mx-auto h-auto w-full max-w-[440px] md:order-2" />
+          <AstrolabeCycle className="order-1 mx-auto h-auto w-full max-w-[440px] md:order-2 min-[1600px]:max-w-[560px] min-[1920px]:max-w-[660px] min-[2240px]:max-w-[740px]" />
         </div>
       </section>
 
       {/* Band 3 — Light: Image left, text right */}
       <section id="privacy" className="w-full bg-paper text-ink">
-        <div className="mx-auto grid min-h-[400px] max-w-6xl grid-cols-1 items-center gap-12 px-5 py-16 md:grid-cols-2 md:px-8 md:py-24">
-          <LayeredPrism className="mx-auto h-auto w-full max-w-[440px]" />
+        <div className="page-container grid min-h-[400px] grid-cols-1 items-center gap-12 py-16 md:grid-cols-2 md:py-24 min-[1600px]:min-h-[480px] min-[1600px]:gap-16 min-[1600px]:py-28 min-[1920px]:gap-20">
+          <LayeredPrism className="mx-auto h-auto w-full max-w-[440px] min-[1600px]:max-w-[560px] min-[1920px]:max-w-[660px] min-[2240px]:max-w-[740px]" />
 
-          <div className="max-w-md md:ml-auto md:text-right">
-            <h2 className="font-sans text-3xl leading-[1.1] font-medium tracking-[-0.03em] text-ink md:text-[38px]">
+          <div className="max-w-md md:ml-auto md:text-right min-[1600px]:max-w-lg min-[1920px]:max-w-xl">
+            <h2 className="font-sans text-3xl leading-[1.1] font-medium tracking-[-0.03em] text-ink md:text-[38px] min-[1600px]:text-[44px] min-[1920px]:text-[50px]">
               Read safely.{" "}
               <em className="font-accent font-normal text-accent">
                 Never execute
@@ -203,10 +203,10 @@ export function LandingPage({
 
       {/* Band 4 — Dark: Local & Cloud Modes */}
       <section id="modes" className="w-full bg-canvas-bg text-canvas-ink">
-        <div className="mx-auto max-w-6xl px-5 py-16 md:px-8 md:py-20">
+        <div className="page-container py-16 md:py-20 min-[1600px]:py-24">
           {isLocal ? (
             <div className="flex flex-col justify-between gap-8 md:flex-row md:items-end">
-              <div className="max-w-lg">
+              <div className="max-w-lg min-[1600px]:max-w-xl">
                 <p className="text-xs font-medium text-canvas-muted">
                   Offline desktop workspace
                 </p>
@@ -257,7 +257,7 @@ export function LandingPage({
                   Keep everything{" "}
                   <em className="font-accent font-normal">on your machine.</em>
                 </h2>
-                <p className="mt-3 max-w-sm text-sm leading-[1.7] text-canvas-muted">
+                <p className="mt-3 max-w-sm text-sm leading-[1.7] text-canvas-muted min-[1600px]:max-w-lg">
                   Download CodeMap for Windows to analyze folders, ZIPs, or Git
                   repos on your computer with no account required, or use the
                   command-line version in a terminal.
@@ -277,7 +277,7 @@ export function LandingPage({
                   Save and automate{" "}
                   <em className="font-accent font-normal">your analyses.</em>
                 </h2>
-                <p className="mt-3 max-w-sm text-sm leading-[1.7] text-canvas-muted">
+                <p className="mt-3 max-w-sm text-sm leading-[1.7] text-canvas-muted min-[1600px]:max-w-lg">
                   Sign in for saved run history, multi-branch refresh, and
                   automatic updates from GitHub Actions.
                 </p>

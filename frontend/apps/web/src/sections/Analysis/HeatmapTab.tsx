@@ -129,7 +129,7 @@ export function HeatmapTab({
           {rows.slice(0, visibleCount).map(({ file, functions }) => (
             <div
               key={file}
-              className="grid gap-x-6 gap-y-2 border-b border-hairline py-3 md:grid-cols-[260px_minmax(0,1fr)]"
+              className="grid gap-x-6 gap-y-2 border-b border-hairline py-3 md:grid-cols-[260px_minmax(0,1fr)] min-[1600px]:grid-cols-[320px_minmax(0,1fr)] min-[1920px]:grid-cols-[380px_minmax(0,1fr)]"
             >
               <div className="text-sm">
                 <p className="break-all text-ink">{file}</p>

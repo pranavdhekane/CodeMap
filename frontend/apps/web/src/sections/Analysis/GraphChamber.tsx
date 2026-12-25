@@ -486,9 +486,9 @@ function GraphView({
         )}
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px] min-[1600px]:grid-cols-[minmax(0,1fr)_320px] min-[1920px]:grid-cols-[minmax(0,1fr)_360px]">
         <div
-          className={`relative overflow-hidden ${isFullscreen ? "min-h-[50vh]" : "h-[440px] lg:h-[720px]"}`}
+          className={`relative overflow-hidden ${isFullscreen ? "min-h-[50vh]" : "h-[440px] lg:h-[720px] min-[1600px]:h-[clamp(720px,74vh,980px)]"}`}
         >
           {graph.nodes.length === 0 ? (
             <p className="flex h-full items-center justify-center text-canvas-muted">

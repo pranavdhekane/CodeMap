@@ -24,7 +24,7 @@ Use crisp ink-on-paper surfaces with 1px hairlines and one vermilion-orange acce
 
 ## Layout and components
 
-- Share a `max-w-6xl` content width, with 20px mobile and 32px desktop page padding, wrapped via `PageShell`.
+- Share the `.page-container` content width (defined in `packages/ui/src/styles/globals.css`), keeping `max-w-6xl` (`72rem`) with 20px mobile and 32px desktop padding up to `1599px` (13" laptops unchanged) and widening fluidly from `1600px+` (`padding-inline: clamp(3rem, 6vw, 7.5rem)`, `max-width: 140rem`), wrapped via `PageShell`.
 - Use planar 1px hairline-divided layouts, sharp `0px` corners, and zero drop shadows or gradients.
 - Hide native scrollbars visually (`scrollbar-width: none` / `::-webkit-scrollbar { display: none }`) while preserving scroll behavior, and use `overflow-x: clip` (not `overflow-x-hidden`) on layout wrappers to avoid nested scroll containers.
 - Primary CTAs use `Button variant="secondary"` (solid ink fill with paper text); outline buttons use `variant="default"` or `variant="outline"`.

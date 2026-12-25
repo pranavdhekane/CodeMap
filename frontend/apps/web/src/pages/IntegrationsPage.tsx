@@ -171,7 +171,7 @@ export function IntegrationsPage({
     <PageShell
       isAuthenticated={true}
       activePage="integrations"
-      mainClassName="mx-auto flex w-full max-w-6xl flex-grow flex-col gap-12 px-5 py-8 md:px-8 md:py-12"
+      mainClassName="page-container flex flex-grow flex-col gap-12 py-8 md:py-12"
       onNavigateLanding={onNavigateLanding}
       onNavigateDashboard={onNavigateDashboard}
       onNavigateDocs={onNavigateDocs}
