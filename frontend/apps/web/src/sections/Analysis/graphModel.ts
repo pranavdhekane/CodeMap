@@ -12,7 +12,14 @@ export interface GraphNode {
   id: string
   /** Name broken into lines that fit inside the circle. */
   label: string
-  symbol: RunSymbol
+  /** Full name: the symbol's key or the folder's path. */
+  name: string
+  /** Not set on folders. */
+  symbol?: RunSymbol
+  /** Only set on folders, when the graph is grouped by folder. */
+  folder?: { isOpen: boolean; members: string[] }
+  /** The open folder this node is drawn in. */
+  parent?: string
   /** Relationships drawn on this node. */
   degree: number
   color: string
@@ -66,6 +73,13 @@ const OTHER: GroupStyle = {
   border: "#9a9aa3",
 }
 
+/** Folders look like `Other`; their box shape tells them apart. */
+export const FOLDER_STYLE = {
+  color: OTHER.color,
+  ink: OTHER.ink,
+  border: OTHER.border,
+}
+
 const KIND_NAMES: Record<RunSymbol["kind"], string> = {
   module: "Module",
   function: "Function",
@@ -81,13 +95,13 @@ export const RELATION_LABELS: Record<RelationKind, string> = {
   contains: "CONTAINS",
 }
 
-function belongsToMode(symbol: RunSymbol, mode: GraphMode): boolean {
+export function belongsToMode(symbol: RunSymbol, mode: GraphMode): boolean {
   if (mode === "import") return symbol.kind === "module"
   if (mode === "class") return symbol.kind === "class"
   return symbol.kind === "function" || symbol.kind === "method"
 }
 
-const MODE_RELATION: Record<GraphMode, RelationKind> = {
+export const MODE_RELATION: Record<GraphMode, RelationKind> = {
   import: "imports",
   call: "calls",
   class: "inherits",
@@ -304,6 +318,21 @@ export function wrapName(name: string): string {
   ].join("\n")
 }
 
+/** Legend entries: each style once with how often it is used, `Other` last. */
+export function toGroups(styles: GroupStyle[]) {
+  const groups = new Map<string, GroupStyle & { count: number }>()
+  for (const style of styles) {
+    const group = groups.get(style.name)
+    if (group) group.count++
+    else groups.set(style.name, { ...style, count: 1 })
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      Number(a.name === OTHER.name) - Number(b.name === OTHER.name) ||
+      b.count - a.count
+  )
+}
+
 export function buildGraph(
   keys: Iterable<string>,
   relations: GraphEdge[],
@@ -322,16 +351,15 @@ export function buildGraph(
     if (target !== source) degree.set(target, (degree.get(target) ?? 0) + 1)
   }
   const nodes: GraphNode[] = []
-  const groups = new Map<string, GroupStyle & { count: number }>()
+  const styles: GroupStyle[] = []
   for (const key of visible) {
     const symbol = index.symbolByKey.get(key)
     if (!symbol) continue
     const style = colorOf(symbol)
-    const group = groups.get(style.name)
-    if (group) group.count++
-    else groups.set(style.name, { ...style, count: 1 })
+    styles.push(style)
     nodes.push({
       id: key,
+      name: key,
       label: wrapName(shortName(key)),
       symbol,
       degree: degree.get(key) ?? 0,
@@ -348,10 +376,6 @@ export function buildGraph(
     nodes,
     edges,
     relationCounts,
-    groups: [...groups.values()].sort(
-      (a, b) =>
-        Number(a.name === OTHER.name) - Number(b.name === OTHER.name) ||
-        b.count - a.count
-    ),
+    groups: toGroups(styles),
   }
 }

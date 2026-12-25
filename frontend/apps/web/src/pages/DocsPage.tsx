@@ -16,6 +16,31 @@ interface DocsPageProps {
   onSignOut?: () => void
 }
 
+const CLI_EXAMPLES = [
+  {
+    command: String.raw`codemap-cli analyze C:\path\to\project`,
+    about:
+      "Short summary: entry points, circular dependencies, risky functions, and dead code.",
+  },
+  {
+    command: String.raw`codemap-cli analyze . --format md --output report.md`,
+    about: "Onboarding report with docs for every file, class, and function.",
+  },
+  {
+    command: String.raw`codemap-cli analyze . --format json --output result.json`,
+    about: "The full result, for scripts and other tools.",
+  },
+  {
+    command: "codemap-cli update",
+    about:
+      "Installs the newest version from GitHub. This is the only command that uses the internet.",
+  },
+  {
+    command: "codemap-cli --help",
+    about: "All commands and options, with these steps.",
+  },
+]
+
 function formatDate(iso: string | null): string {
   if (!iso) return ""
   const parsed = new Date(iso)
@@ -104,6 +129,10 @@ export function DocsPage({
     releases.find((r) => r.exeUrl) ??
     releases[0] ??
     null
+  const latestCli =
+    releases.find((r) => !r.prerelease && r.cliUrl) ??
+    releases.find((r) => r.cliUrl) ??
+    null
   const previousReleases = releases.filter((r) => r.tag !== latest?.tag)
   const hasUpdate =
     isLocal &&
@@ -142,15 +171,15 @@ export function DocsPage({
                   <>
                     Reference &amp;{" "}
                     <em className="font-accent font-normal text-accent">
-                      Windows app.
+                      downloads.
                     </em>
                   </>
                 )}
               </h1>
               <p className="mt-4 max-w-lg text-[15px] leading-[1.7] text-muted-foreground">
                 {isLocal
-                  ? "Practical limits, ignored folders, update steps, and how offline storage works."
-                  : "Input limits, privacy guarantees, Windows desktop downloads, and GitHub Actions setup."}
+                  ? "Supported sources, ignored folders, update steps, and how offline storage works."
+                  : "Windows app and command-line downloads, supported sources, and GitHub Actions setup."}
               </p>
               {isLocal && APP_VERSION !== "dev" && (
                 <p className="mt-5 inline-flex items-center border border-hairline bg-surface-container-low px-3 py-1.5 font-mono text-xs text-ink">
@@ -229,8 +258,7 @@ export function DocsPage({
                     </p>
                   ) : releasesChecked && hasUpdate && latest ? (
                     <p className="border border-accent/40 bg-accent-soft px-3 py-2 font-mono text-xs text-ink">
-                      Newer version available:{" "}
-                      <strong>{latest.tag}</strong>.{" "}
+                      Newer version available: <strong>{latest.tag}</strong>.{" "}
                       <a
                         href={latest.exeUrl ?? latest.htmlUrl}
                         className="underline underline-offset-4 hover:text-accent"
@@ -387,14 +415,24 @@ export function DocsPage({
                         </span>
                       )}
                     </div>
-                    <a
-                      href={release.exeUrl ?? release.htmlUrl}
-                      target={release.exeUrl ? undefined : "_blank"}
-                      rel={release.exeUrl ? undefined : "noreferrer"}
-                      className="font-mono text-ink underline-offset-4 hover:text-accent hover:underline"
-                    >
-                      {release.exeUrl ? "Download .exe" : "View release"}
-                    </a>
+                    <div className="flex flex-wrap items-center gap-4">
+                      {release.cliUrl && (
+                        <a
+                          href={release.cliUrl}
+                          className="font-mono text-ink underline-offset-4 hover:text-accent hover:underline"
+                        >
+                          Download CLI
+                        </a>
+                      )}
+                      <a
+                        href={release.exeUrl ?? release.htmlUrl}
+                        target={release.exeUrl ? undefined : "_blank"}
+                        rel={release.exeUrl ? undefined : "noreferrer"}
+                        className="font-mono text-ink underline-offset-4 hover:text-accent hover:underline"
+                      >
+                        {release.exeUrl ? "Download .exe" : "View release"}
+                      </a>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -403,24 +441,124 @@ export function DocsPage({
         </div>
       </section>
 
+      {/* Command line — both modes */}
+      <section
+        id="cli"
+        className="w-full scroll-mt-16 border-t border-hairline bg-paper text-ink"
+      >
+        <div className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-10 px-5 py-14 md:grid-cols-12 md:px-8 md:py-16">
+          <div className="space-y-3 md:col-span-5">
+            <h2 className="font-sans text-2xl font-medium tracking-[-0.025em] text-ink md:text-3xl">
+              Command{" "}
+              <em className="font-accent font-normal text-accent">line.</em>
+            </h2>
+            <p className="text-sm leading-[1.7] text-muted-foreground">
+              The same analysis in a terminal, for private code and scripts.
+              Analyzing works fully offline, needs no Python or account, and
+              saves nothing unless you ask for a file.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <a
+                href={latestCli?.cliUrl ?? RELEASES_URL}
+                target={latestCli ? undefined : "_blank"}
+                rel={latestCli ? undefined : "noreferrer"}
+                className="inline-flex items-center gap-2 border border-ink bg-ink px-5 py-2.5 font-sans text-[13px] font-medium text-paper transition-colors hover:bg-transparent hover:text-ink"
+              >
+                {latestCli ? (
+                  <Download className="size-4" strokeWidth={1.7} />
+                ) : (
+                  <ExternalLink className="size-3.5" strokeWidth={1.7} />
+                )}
+                {latestCli ? "Download CLI for Windows" : "Open releases"}
+              </a>
+              {latestCli && (
+                <span className="font-mono text-xs text-muted-foreground">
+                  {[latestCli.tag, formatBytes(latestCli.cliSize)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              )}
+            </div>
+            {!isLocal && !isLoadingReleases && !loadFailed && !latestCli && (
+              <p className="text-xs text-muted-foreground">
+                No release includes the CLI yet.
+              </p>
+            )}
+          </div>
+          <div className="space-y-4 text-sm leading-relaxed md:col-span-7">
+            <h3 className="font-sans text-sm font-semibold text-ink">
+              Install
+            </h3>
+            <ol className="list-decimal space-y-2 pl-5 text-muted-foreground">
+              <li>
+                Unzip{" "}
+                <code className="font-mono text-ink">codemap-cli.exe</code> into
+                a folder you will keep, for example{" "}
+                <code className="font-mono text-ink">C:\CodeMap</code>.
+              </li>
+              <li>
+                Press Start, search &quot;environment variables&quot;, and open{" "}
+                <span className="font-medium text-ink">
+                  Edit environment variables for your account
+                </span>
+                .
+              </li>
+              <li>
+                Select <span className="font-medium text-ink">Path</span>,
+                choose <span className="font-medium text-ink">Edit</span>, then{" "}
+                <span className="font-medium text-ink">New</span>, enter{" "}
+                <code className="font-mono text-ink">C:\CodeMap</code>, and
+                choose OK in both windows.
+              </li>
+              <li>
+                Open a new terminal and run{" "}
+                <code className="font-mono text-ink">
+                  codemap-cli --version
+                </code>
+                .
+              </li>
+            </ol>
+            <h3 className="pt-4 font-sans text-sm font-semibold text-ink">
+              Use
+            </h3>
+            <dl className="space-y-4">
+              {CLI_EXAMPLES.map(({ command, about }) => (
+                <div key={command} className="border-t border-hairline pt-3">
+                  <dt>
+                    <code className="font-mono break-words text-ink">
+                      {command}
+                    </code>
+                  </dt>
+                  <dd className="mt-1 text-muted-foreground">{about}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </section>
+
       {/* Band 2 — Dark: Technical specs & limits */}
       <section className="w-full bg-canvas-bg text-canvas-ink">
         <div className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-20">
           <h2 className="font-sans text-2xl font-medium tracking-[-0.025em] md:text-[32px]">
-            Limits &amp;{" "}
+            Sources &amp;{" "}
             <em className="font-accent font-normal text-canvas-accent">
               input rules.
             </em>
           </h2>
-          <div className="mt-8 grid grid-cols-1 gap-8 border-t border-canvas-hairline pt-8 md:grid-cols-3">
+          <div className="mt-8 grid grid-cols-1 gap-8 border-t border-canvas-hairline pt-8 md:grid-cols-2">
             <div className="space-y-2">
               <h3 className="font-sans text-sm font-semibold text-canvas-ink">
                 Supported sources
               </h3>
               <p className="text-sm leading-relaxed text-canvas-muted">
                 Public GitHub, GitLab, Bitbucket, and Codeberg repos (plus
-                GitHub <code className="font-mono text-xs text-canvas-ink">owner/repo</code>),
-                Python <code className="font-mono text-xs text-canvas-ink">.zip</code>{" "}
+                GitHub{" "}
+                <code className="font-mono text-xs text-canvas-ink">
+                  owner/repo
+                </code>
+                ), Python{" "}
+                <code className="font-mono text-xs text-canvas-ink">.zip</code>{" "}
                 archives, and{" "}
                 {isLocal
                   ? "local disk paths or browser folder selection."
@@ -441,16 +579,6 @@ export function DocsPage({
                   {IGNORED_DIRS_LABEL}
                 </code>
                 .
-              </p>
-            </div>
-            <div className="space-y-2">
-              <h3 className="font-sans text-sm font-semibold text-canvas-ink">
-                Size &amp; file limits
-              </h3>
-              <p className="text-sm leading-relaxed text-canvas-muted">
-                Up to 5,000 Python files. 50 MB max compressed archive / browser
-                folder upload, and 100 MB max extracted Python source for Git
-                downloads.
               </p>
             </div>
           </div>
@@ -493,8 +621,8 @@ export function DocsPage({
                 <p className="text-sm leading-[1.7] text-muted-foreground">
                   Append a new analysis run automatically on push, pull request,
                   or release. Use a single{" "}
-                  <span className="font-medium text-ink">All projects</span>{" "}
-                  API key without{" "}
+                  <span className="font-medium text-ink">All projects</span> API
+                  key without{" "}
                   <code className="font-mono text-xs text-ink">project_id</code>{" "}
                   to cover multiple repositories — matching repos append to the
                   existing project, and new repos create one automatically.
@@ -502,7 +630,10 @@ export function DocsPage({
                 <p className="text-sm leading-[1.7] text-muted-foreground">
                   <span className="font-medium text-ink">Private repos:</span>{" "}
                   use <span className="font-medium text-ink">Upload ZIP</span>{" "}
-                  mode (<code className="font-mono text-xs text-ink">actions/checkout@v4</code>{" "}
+                  mode (
+                  <code className="font-mono text-xs text-ink">
+                    actions/checkout@v4
+                  </code>{" "}
                   +{" "}
                   <code className="font-mono text-xs text-ink">
                     -F &quot;file=@codemap_src.zip&quot;
@@ -512,7 +643,8 @@ export function DocsPage({
                   <code className="font-mono text-xs text-ink">
                     contents: read
                   </code>
-                  ). <span className="font-medium text-ink">Pull by repo URL</span>{" "}
+                  ).{" "}
+                  <span className="font-medium text-ink">Pull by repo URL</span>{" "}
                   works only for public repositories and returns HTTP{" "}
                   <code className="font-mono text-xs text-ink">400</code> on
                   private ones.
@@ -524,11 +656,12 @@ export function DocsPage({
                     <span className="mr-2 font-mono text-xs text-accent">
                       01
                     </span>
-                    {isAuthenticated
-                      ? "Create a "
-                      : "Sign in and create a "}
-                    <code className="font-mono text-xs text-ink">cm_...</code>{" "}
-                    API key in <span className="font-medium text-ink">CI / Keys</span>.
+                    {isAuthenticated ? "Create a " : "Sign in and create a "}
+                    <code className="font-mono text-xs text-ink">
+                      cm_...
+                    </code>{" "}
+                    API key in{" "}
+                    <span className="font-medium text-ink">CI / Keys</span>.
                   </li>
                   <li>
                     <span className="mr-2 font-mono text-xs text-accent">

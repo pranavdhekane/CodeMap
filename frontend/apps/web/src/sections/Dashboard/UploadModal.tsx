@@ -28,7 +28,9 @@ import {
 import { isLocalMode } from "@/config/mode"
 import {
   buildZipFromFolder,
+  MAX_UPLOAD_BYTES,
   readDroppedFolder,
+  UPLOAD_TOO_LARGE,
   type FolderFile,
   type PackedFolderResult,
 } from "@/utils/folderZip"
@@ -101,6 +103,10 @@ export function UploadModal({
   const handleFileChosen = (file: File) => {
     if (!file.name.toLowerCase().endsWith(".zip")) {
       setErrorMessage("Please select a .zip archive containing Python code.")
+      return
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setErrorMessage(UPLOAD_TOO_LARGE)
       return
     }
     setErrorMessage(null)

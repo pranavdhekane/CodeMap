@@ -18,9 +18,8 @@ Team CoCreate (Group 43), MES IMCC, FY MCA.
 | Updates | Manual multi-branch Git refresh | Multi-branch Git refresh + GitHub Actions triggers |
 | Storage | SQLite | PostgreSQL (Supabase) |
 | Code leaves machine | Never | Analyzed in temp dir, deleted after analysis |
-| AI | Optional, user's choice | Optional, user's choice |
 
-AI is **off by default** in both modes. The rule-based engine always works without it. AI only adds extra explanations on top of the results.
+All results come from the rule-based engine. There is no AI in the app, so do not mention it in the UI.
 
 ---
 
@@ -35,11 +34,7 @@ codemap/
 ├── backend/
 │   ├── core/            # THE ENGINE. Pure Python, no FastAPI imports
 │   │   ├── engine/      # algorithm engine: validate -> run -> check output -> save to DB
-│   │   ├── parser/      # AST -> modules, classes, functions, imports, calls
-│   │   ├── graph/       # nodes/edges model + DB storage
-│   │   ├── analyzers/   # algorithms plug in here (one file each, auto-registered)
-│   │   ├── docs/        # documentation + onboarding report generator
-│   │   └── ai/          # optional AI layer (off by default)
+│   │   └── analyzers/   # algorithms plug in here (one file each, auto-registered)
 │   ├── app/             # FastAPI: routes, auth, upload, ingestion, CI, config
 │   ├── migrations/      # Supabase SQL schema migrations
 │   ├── cli/             # CLI that calls core directly
@@ -47,12 +42,16 @@ codemap/
 ├── frontend/            # Vite + React + TypeScript + shadcn/ui + Tailwind (Turborepo)
 │   ├── DESIGN.md        # design + build rules for the UI (read before frontend work)
 │   ├── apps/web/        # the app
-│   ├── packages/ui/     # shared UI package: shadcn components, theme tokens, global CSS
-│   └── stitch_samples/  # old HTML mockups, history only (current design: DESIGN.md)
+│   └── packages/ui/     # shared UI package: shadcn components, theme tokens, global CSS
+├── Main_Algo_draft/     # the parser, graphs and analyses that basic_algo_2 and basic_algo_3 run
+├── docs/EVALUATION.md   # comparison with vulture and pydeps
 ├── run.bat              # single-port dev launcher (Windows, port 8000)
 ├── scripts/
 │   ├── run_local.py     # single-process launcher for local mode & exe
-│   └── build_exe.bat    # builds dist/CodeMap.exe locally
+│   ├── build_exe.bat    # builds dist/CodeMap.exe locally
+│   ├── run_cli.py       # launcher for the packaged CLI
+│   ├── build_cli.py     # builds and checks dist/codemap-cli-windows.zip
+│   └── build_cli.bat    # runs build_cli.py locally
 └── samples/             # small Python projects used for testing
 ```
 
@@ -149,7 +148,7 @@ Commit small and often. One idea per commit. No "wip" or "changes" messages.
 - Never execute or import the user's code. Parse only with `ast`.
 - Never log source code contents.
 
-**AI layer rules**
+**AI layer rules (if it is ever built)**
 - Off by default. User must switch it on.
 - Show a clear warning before any code snippet leaves the machine.
 - The app must work fully with it off.
@@ -175,7 +174,20 @@ Commit small and often. One idea per commit. No "wip" or "changes" messages.
   scripts\build_exe.bat
   ```
   Outputs `dist\CodeMap.exe` (with `codemap.db` saved beside the exe). No `.env` files or Supabase keys are bundled into the executable.
-- **Publishing versions:** create a release with a `v*` tag on GitHub (or run `git tag v0.1.0 && git push origin v0.1.0`). `.github/workflows/release-exe.yml` builds `CodeMap.exe` with the tag baked in as `APP_VERSION` and attaches it to that GitHub Release. The website's Docs page lists the latest and previous versions directly from GitHub Releases (no binary stored in git or Vercel).
+- **Command line (CLI):** runs the same engine on a local folder, with no server, login or database. `analyze` works fully offline; only `update` uses the internet, to download a new version from GitHub. To install the download (Windows):
+  1. Unzip `codemap-cli.exe` into a folder you will keep, for example `C:\CodeMap`.
+  2. Press Start, search "environment variables", and open **Edit environment variables for your account**.
+  3. Select **Path**, choose **Edit**, then **New**, enter `C:\CodeMap`, and choose OK in both windows.
+  4. Open a new terminal and run `codemap-cli --version`.
+
+  Then use `codemap-cli analyze <folder>`, `codemap-cli update`, and `codemap-cli --help` for everything else. The same commands from source:
+  ```bash
+  python -m backend.cli analyze path/to/project                              # short summary
+  python -m backend.cli analyze path/to/project --format md -o report.md     # onboarding report
+  python -m backend.cli analyze path/to/project --format json -o result.json # full result
+  ```
+  It exits with `0` on success and `2` on an error. `scripts\build_cli.bat` (with `APP_VERSION` set as above) outputs `dist\codemap-cli-windows.zip`, which holds `codemap-cli.exe`.
+- **Publishing versions:** create a release with a `v*` tag on GitHub (or run `git tag v0.1.0 && git push origin v0.1.0`). `.github/workflows/release-exe.yml` builds `CodeMap.exe` and `codemap-cli-windows.zip` with the tag baked in as `APP_VERSION` and attaches both to that GitHub Release. The CLI must stay a `.zip`: installed copies of the app take the first `.exe` in a release as their own update. The website's Docs page lists the latest and previous versions directly from GitHub Releases (no binary stored in git or Vercel).
 - **Links & cross-references:** local mode links to the hosted web app via `WEB_APP_URL` (defaults to `https://codemap-cloud.vercel.app`), and the footer links to `https://github.com/pranavdhekane/CodeMap`.
 - **Docs & API schema:** the app's `#docs` (and `/docs` locally) serves the end-user Docs & Download page. FastAPI's interactive Swagger UI lives at `/api/docs` (`/api/redoc`, `/api/openapi.json`).
 - **Cloud mode** (Supabase Auth and shared project history via FastAPI):

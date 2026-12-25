@@ -1,6 +1,6 @@
 # CodeMap UI design system
 
-A quiet, planar interface across the landing page, sign-in and registration, project workspace, add-project dialog, analysis views, docs, and GitHub Actions integrations. Files in `stitch_samples/` are historical references only; never import or ship them.
+A quiet, planar interface across the landing page, sign-in and registration, project workspace, add-project dialog, analysis views, docs, and GitHub Actions integrations.
 
 ## Typography
 
@@ -31,13 +31,15 @@ Use crisp ink-on-paper surfaces with 1px hairlines and one vermilion-orange acce
 - Shared dialogs use `ModalDialog` / `ConfirmModal` (portal, Escape close when idle, scroll lock, focus trap and restore) and shared errors use `ErrorBanner`.
 - Navigation stays consistent across pages in local mode (`Home | Projects | Docs`) and highlights the active page in both local and cloud modes.
 - Keep destructive actions separated from export/refresh actions and always confirm irreversible actions (deleting projects, revoking API keys).
-- Analysis tabs are Overview (default), Code docs, Graph, Findings, Symbols, and Changes. Every symbol name links to its place in Code docs. Runs without a `summary` (made before `basic_algo_2`) show a short notice on Overview, have no guide to download, and keep the other tabs working.
+- Analysis tabs are Overview (default), Code docs, Graph, Heatmap, Findings, Symbols, and Changes. Every symbol name links to its place in Code docs. Runs without a `summary` (made before `basic_algo_2`) show a short notice on Overview, have no guide to download, and keep the other tabs working.
 - Overview is written for someone seeing the project for the first time: "Start here" (what it is, which file to open first, the graph, what to be careful with), then reading order, where it starts, main flows, functions to know, and only then what needs attention. Tests are left out of all of these.
 - Code docs (`DocsTab.tsx`, `SymbolDoc.tsx`) reads like reference documentation: files by folder with one line each, then a page per file with its contents, and for every class and function what it does, takes, gives back, can fail with, its side effects and its steps in order. Text that was worked out from the code instead of the authors' notes is marked "(from the code)". Runs made before `basic_algo_3` show docstrings only.
 - "Download guide (.md)" exports the same content, with the code docs at the end (`guideMarkdown.ts`). Both use `overviewModel.ts`, so change what is shown there. The file must read well as plain text too: short lists, at most one small table, and an explanation under each heading.
 - The analysis search input highlights matching nodes on the Graph tab and filters Findings, Code docs, and Symbols (hidden on Overview and Changes); graph and symbol caps display explicit counts (`Showing X of Y`) and pagination.
 - Write for someone new to the code: body text on analysis tabs is at least `text-sm`, metrics are shown in words (`symbolFacts.ts`), and every finding type has a plain explanation of what it means and what to do (`findingHelp.ts`). Add an entry there with each new finding type.
 - The graph is a node-link chart (Cytoscape.js with the fcose layout, loaded only with the Graph tab). Names sit inside the circles. Arrow labels show when they are big enough to read, or on hover and selection. Elements are drawn directly at the current zoom (`drawSharp`), because Cytoscape's cached pictures make names blurry. Node colours are the app's own: orange `#f15a24`, paper `#f5f5f5`, grey `#9a9aa3`, peach `#ffb088`, rust `#a83c10`, slate `#5a5a64` (`graphModel.ts`), with further groups as an empty "Other" circle. No blue, green, or purple. All pairs were checked for colour blindness on the canvas background; never cycle or add colours without checking all pairs again.
+- The heatmap (`HeatmapTab.tsx`) uses one orange hue in four steps (`--heat-1` to `--heat-4`), with separate steps for light and dark mode. Both were checked for contrast and even steps; check again after any change. The Symbols tab is its table view.
+- "Group by folder" (`folderGraph.ts`) draws folders as dashed boxes. Closed boxes merge the arrows of what is inside. Double-click or the panel beside the graph opens and closes them.
 - Cycles must be easy to find: the Cycles number links to the "Only cycles" filter on Findings, each cycle links to the graph, and the graph can be narrowed to all cycles or one (`cycles.ts`). Arrows in a cycle are orange.
 - The same graph must always be drawn the same way (seeded layout), and the node list beside it must offer everything the canvas does, since canvas nodes cannot take keyboard focus.
 

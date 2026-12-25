@@ -13,10 +13,19 @@ import { pluralize } from "@/utils/format"
 import { GraphCanvas, type GraphCanvasHandle } from "./GraphCanvas"
 import { GraphInspector } from "./GraphInspector"
 import {
+  buildFolderGraph,
+  folderIdOf,
+  folderName,
+  foldersOf,
+  isFolderId,
+} from "./folderGraph"
+import {
   buildColoring,
   buildGraph,
   buildRelations,
+  belongsToMode,
   EXPAND_LIMIT,
+  MODE_RELATION,
   neighboursOf,
   RELATION_LABELS,
   cycleNodes,
@@ -37,6 +46,7 @@ const GRAPH_MODES: {
   mode: GraphMode
   label: string
   unit: string
+  one: string
   help: string
   colors: string
 }[] = [
@@ -44,6 +54,7 @@ const GRAPH_MODES: {
     mode: "import",
     label: "Modules",
     unit: "modules",
+    one: "module",
     help: "Each circle is a file. An arrow points from a file to one it imports.",
     colors: "Package",
   },
@@ -51,6 +62,7 @@ const GRAPH_MODES: {
     mode: "call",
     label: "Functions",
     unit: "functions",
+    one: "function",
     help: "Each circle is a function. An arrow points from the caller to the function it calls.",
     colors: "Module",
   },
@@ -58,10 +70,17 @@ const GRAPH_MODES: {
     mode: "class",
     label: "Classes",
     unit: "classes",
+    one: "class",
     help: "Each circle is a class. An arrow points from a class to the one it inherits from.",
     colors: "Module",
   },
 ]
+
+const MODE_VERBS: Record<GraphMode, string> = {
+  import: "imports",
+  call: "calls",
+  class: "inherits from",
+}
 
 interface GraphChamberProps {
   run: AnalysisRunDetails
@@ -80,11 +99,14 @@ interface GraphChamberProps {
 
 export function GraphChamber(props: GraphChamberProps) {
   const { run, graphMode, focusKey, cycleChoice } = props
+  const [isGrouped, setIsGrouped] = useState(false)
   // A new view starts over with its own nodes, positions and selection.
   return (
     <GraphView
-      key={`${run.run_id}|${graphMode}|${focusKey}|${cycleChoice}`}
+      key={`${run.run_id}|${graphMode}|${focusKey}|${cycleChoice}|${isGrouped}`}
       {...props}
+      isGrouped={isGrouped && !focusKey && cycleChoice === null}
+      onGroupedChange={setIsGrouped}
     />
   )
 }
@@ -100,12 +122,20 @@ function GraphView({
   onCycleChange,
   searchQuery,
   onOpenSymbol,
-}: GraphChamberProps) {
+  isGrouped,
+  onGroupedChange,
+}: GraphChamberProps & {
+  /** One box per folder, opened and closed with a double-click. */
+  isGrouped: boolean
+  onGroupedChange: (isGrouped: boolean) => void
+}) {
+  const mode = GRAPH_MODES.find((m) => m.mode === graphMode)!
   const [addedKeys, setAddedKeys] = useState<string[]>([])
   const [selectedKey, setSelectedKey] = useState(focusKey)
   const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<RelationKind>>(
     new Set()
   )
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set())
   const [notice, setNotice] = useState("")
   const canvasRef = useRef<GraphCanvasHandle>(null)
   const { ref: chamberRef, isFullscreen, toggle } = useFullscreen()
@@ -137,16 +167,49 @@ function GraphView({
     () => buildColoring(graphMode, focusKey, start.keys, index),
     [graphMode, focusKey, start, index]
   )
+  const folders = useMemo(
+    () => foldersOf(run, graphMode, relations),
+    [run, graphMode, relations]
+  )
   const graph = useMemo(
     () =>
-      buildGraph(
-        [...start.keys, ...addedKeys],
-        relations,
-        hiddenKinds,
-        colorOf,
-        index
-      ),
-    [start, addedKeys, relations, hiddenKinds, colorOf, index]
+      isGrouped
+        ? {
+            ...buildFolderGraph({
+              folders,
+              openIds: openFolders,
+              addedKeys,
+              mode: graphMode,
+              unit: [mode.one, mode.unit],
+              relations,
+              colorOf,
+              symbolByKey: index.symbolByKey,
+            }),
+            relationCounts: new Map<RelationKind, number>(),
+          }
+        : {
+            ...buildGraph(
+              [...start.keys, ...addedKeys],
+              relations,
+              hiddenKinds,
+              colorOf,
+              index
+            ),
+            hiddenFolders: 0,
+          },
+    [
+      isGrouped,
+      folders,
+      openFolders,
+      graphMode,
+      mode,
+      start,
+      addedKeys,
+      relations,
+      hiddenKinds,
+      colorOf,
+      index,
+    ]
   )
   const visibleKeys = useMemo(
     () => new Set(graph.nodes.map((n) => n.id)),
@@ -159,14 +222,33 @@ function GraphView({
       query
         ? new Set(
             graph.nodes
-              .filter((n) => n.id.toLowerCase().includes(query))
+              .filter((n) =>
+                // A closed folder stands for everything in it.
+                [
+                  n.name,
+                  ...(n.folder?.isOpen ? [] : (n.folder?.members ?? [])),
+                ].some((name) => name.toLowerCase().includes(query))
+              )
               .map((n) => n.id)
           )
         : null,
     [graph.nodes, query]
   )
 
+  const toggleFolder = (id: string) => {
+    const isOpen = openFolders.has(id)
+    setOpenFolders((open) => {
+      const next = new Set(open)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+    setSelectedKey(id)
+    setNotice(`${isOpen ? "Closed" : "Opened"} ${folderName(id)}.`)
+  }
+
   const expand = (key: string) => {
+    if (isFolderId(key)) return toggleFolder(key)
+    if (isGrouped) return openFoldersAround(key)
     const hidden = neighboursOf(key, relations).filter(
       (k) => !visibleKeys.has(k)
     )
@@ -182,16 +264,39 @@ function GraphView({
     )
   }
 
+  /** In the grouped graph: open the folders of everything a symbol is linked to. */
+  const openFoldersAround = (key: string) => {
+    const near = neighboursOf(
+      key,
+      relations.filter((r) => r.kind === MODE_RELATION[graphMode])
+    ).slice(0, EXPAND_LIMIT)
+    const ids = near.map((k) => folderIdOf(index.symbolByKey.get(k)!))
+    const closed = new Set(ids.filter((id) => !openFolders.has(id)))
+    setOpenFolders((open) => new Set([...open, ...closed]))
+    setAddedKeys((keys) => [...keys, ...near])
+    setSelectedKey(key)
+    setNotice(
+      closed.size > 0
+        ? `Opened ${pluralize(closed.size, "folder")} linked to ${shortName(key)}.`
+        : `Everything connected to ${shortName(key)} is already shown.`
+    )
+  }
+
   /** Select a symbol, drawing it first if it is not in the graph yet. */
   const goTo = (key: string) => {
+    const symbol = index.symbolByKey.get(key)
+    if (isGrouped && symbol) {
+      // Links can lead to other kinds of symbols, which this view does not draw.
+      if (!belongsToMode(symbol, graphMode)) return onFocusChange(key)
+      setOpenFolders((open) => new Set([...open, folderIdOf(symbol)]))
+    }
     if (!visibleKeys.has(key)) setAddedKeys((keys) => [...keys, key])
     setSelectedKey(key)
   }
 
-  const hiddenUnconnected = start.unconnected.filter(
-    (key) => !visibleKeys.has(key)
-  )
-  const mode = GRAPH_MODES.find((m) => m.mode === graphMode)!
+  const hiddenUnconnected = isGrouped
+    ? []
+    : start.unconnected.filter((key) => !visibleKeys.has(key))
   const selectedSymbol = selectedKey
     ? index.symbolByKey.get(selectedKey)
     : undefined
@@ -230,6 +335,14 @@ function GraphView({
                   {label}
                 </Toggle>
               ))}
+              {folders.length > 1 && cycleChoice === null && (
+                <Toggle
+                  isOn={isGrouped}
+                  onClick={() => onGroupedChange(!isGrouped)}
+                >
+                  Group by folder
+                </Toggle>
+              )}
               {cycles.length > 0 && (
                 <CycleSelect
                   cycles={cycles}
@@ -242,13 +355,15 @@ function GraphView({
           )}
           <span className="text-canvas-muted tabular-nums">
             {matches && `${pluralize(matches.size, "match", "matches")} · `}
-            {graphCount(
-              graph.nodes.length,
-              start,
-              focusKey,
-              mode.unit,
-              cycleChoice !== null
-            )}
+            {isGrouped
+              ? `${graph.hiddenFolders > 0 ? `Showing the ${folders.length - graph.hiddenFolders} largest of ` : ""}${pluralize(folders.length, "folder")}, ${openFolders.size} open`
+              : graphCount(
+                  graph.nodes.length,
+                  start,
+                  focusKey,
+                  mode.unit,
+                  cycleChoice !== null
+                )}
             {" · "}
             {pluralize(graph.edges.length, "relationship")}
           </span>
@@ -264,16 +379,50 @@ function GraphView({
             </>
           ) : cycleChoice !== null ? (
             `Only the ${mode.unit} in ${cycleChoice === "all" ? "a cycle" : "this cycle"}. Follow the orange arrows and you come back to where you started.`
+          ) : isGrouped ? (
+            `Each box is a folder. An arrow means something in one folder ${MODE_VERBS[graphMode]} something in the other.`
           ) : (
             mode.help
           )}{" "}
-          Click a circle for details, double-click to add its neighbours, drag
-          to move it.
+          {isGrouped
+            ? "Double-click a box to open or close it. Click for details, drag to move."
+            : "Click a circle for details, double-click to add its neighbours, drag to move it."}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-canvas-hairline px-4 py-2.5 text-xs text-canvas-muted">
-        <span>{focusKey ? "Type" : mode.colors}:</span>
+        {isGrouped && (
+          <span className="flex items-center gap-1.5">
+            <span className="size-3 shrink-0 border border-dashed border-[#9a9aa3]" />
+            <span className="text-canvas-ink">Folder</span>
+          </span>
+        )}
+        {isGrouped && openFolders.size < folders.length && (
+          <Toggle
+            isOn={false}
+            onClick={() => {
+              const next = folders
+                .filter((f) => !openFolders.has(f.id))
+                .slice(0, OPEN_ALL_LIMIT)
+              setOpenFolders(
+                (open) => new Set([...open, ...next.map((f) => f.id)])
+              )
+              setSelectedKey(null)
+            }}
+          >
+            {folders.length - openFolders.size > OPEN_ALL_LIMIT
+              ? `Open ${OPEN_ALL_LIMIT} largest`
+              : "Open all"}
+          </Toggle>
+        )}
+        {openFolders.size > 0 && (
+          <Toggle isOn={false} onClick={() => setOpenFolders(new Set())}>
+            Close all
+          </Toggle>
+        )}
+        {graph.groups.length > 0 && (
+          <span>{focusKey ? "Type" : mode.colors}:</span>
+        )}
         {graph.groups.map((g) => (
           <span key={g.name} className="flex items-center gap-1.5">
             <span
@@ -381,6 +530,7 @@ function GraphView({
                 label="Remove added nodes"
                 onClick={() => {
                   setAddedKeys([])
+                  setOpenFolders(new Set())
                   setSelectedKey(focusKey)
                   setNotice("")
                 }}
@@ -409,6 +559,7 @@ function GraphView({
 
         <GraphInspector
           symbol={selectedSymbol}
+          folder={graph.nodes.find((n) => n.folder && n.id === selectedKey)}
           nodes={graph.nodes}
           matches={matches}
           index={index}
@@ -424,6 +575,9 @@ function GraphView({
     </div>
   )
 }
+
+/** More folders opened at once are too small to read. */
+const OPEN_ALL_LIMIT = 5
 
 function graphCount(
   shown: number,

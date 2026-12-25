@@ -1,3 +1,5 @@
+import { isLocalMode } from "@/config/mode"
+
 export const IGNORED_DIRS = [
   ".git",
   ".venv",
@@ -11,7 +13,12 @@ export const IGNORED_DIRS_LABEL =
 
 const SKIP_DIRS = new Set<string>(IGNORED_DIRS)
 const MAX_PY_FILES = 5000
-const MAX_TOTAL_BYTES = 50 * 1024 * 1024 // 50 MB
+/** The hosted backend refuses requests above 4.5 MB before they reach our code. */
+const MAX_UPLOAD_MB = isLocalMode() ? 50 : 4
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+export const UPLOAD_TOO_LARGE = isLocalMode()
+  ? `This is larger than the ${MAX_UPLOAD_MB} MB limit. Enter the folder path instead.`
+  : `This is larger than the ${MAX_UPLOAD_MB} MB upload limit. Import a public Git repo, or use the Windows app or CLI.`
 
 export interface FolderFile {
   /** Path starting with the name of the chosen folder. */
@@ -138,8 +145,8 @@ export async function buildZipFromFolder(
     }
 
     totalBytes += file.size
-    if (totalBytes > MAX_TOTAL_BYTES) {
-      throw new Error("Selected Python files exceed the 50 MB upload limit.")
+    if (totalBytes > MAX_UPLOAD_BYTES) {
+      throw new Error(UPLOAD_TOO_LARGE)
     }
 
     selected.push({ path: segments.join("/"), file })

@@ -7,6 +7,8 @@ import { symbolFacts } from "./symbolFacts"
 
 interface GraphInspectorProps {
   symbol: RunSymbol | undefined
+  /** The selected node when it is a folder. */
+  folder: GraphNode | undefined
   nodes: GraphNode[]
   matches: Set<string> | null
   index: RunIndex
@@ -28,6 +30,14 @@ export function GraphInspector(props: GraphInspectorProps) {
     >
       {props.symbol ? (
         <SymbolDetails {...props} symbol={props.symbol} />
+      ) : props.folder?.folder ? (
+        <FolderDetails
+          onSelect={props.onSelect}
+          onGoTo={props.onGoTo}
+          onExpand={props.onExpand}
+          node={props.folder}
+          folder={props.folder.folder}
+        />
       ) : (
         <NodeList {...props} />
       )}
@@ -55,15 +65,15 @@ function NodeList({ nodes, matches, onSelect }: GraphInspectorProps) {
             <li key={n.id}>
               <button
                 type="button"
-                title={n.id}
+                title={n.name}
                 onClick={() => onSelect(n.id)}
                 className="flex w-full cursor-pointer items-center gap-2 py-1 text-left hover:text-canvas-accent"
               >
                 <span
-                  className="size-2.5 shrink-0 rounded-full border"
+                  className={`size-2.5 shrink-0 border ${n.folder ? "border-dashed" : "rounded-full"}`}
                   style={{ backgroundColor: n.color, borderColor: n.border }}
                 />
-                <span className="truncate font-mono text-xs">{n.id}</span>
+                <span className="truncate font-mono text-xs">{n.name}</span>
                 <span className="ml-auto text-xs text-canvas-muted tabular-nums">
                   {n.degree}
                 </span>
@@ -72,6 +82,77 @@ function NodeList({ nodes, matches, onSelect }: GraphInspectorProps) {
           ))}
       </ul>
     </>
+  )
+}
+
+function BackToNodes({ onSelect }: Pick<GraphInspectorProps, "onSelect">) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(null)}
+      className="mb-3 flex cursor-pointer items-center gap-2 text-xs text-canvas-muted hover:text-canvas-ink"
+    >
+      <ArrowLeft className="size-3.5" />
+      All nodes
+    </button>
+  )
+}
+
+function FolderDetails({
+  node,
+  folder,
+  onSelect,
+  onGoTo,
+  onExpand,
+}: Pick<GraphInspectorProps, "onSelect" | "onGoTo" | "onExpand"> & {
+  node: GraphNode
+  folder: NonNullable<GraphNode["folder"]>
+}) {
+  return (
+    <div className="space-y-4">
+      <div>
+        <BackToNodes onSelect={onSelect} />
+        <h3 className="font-mono text-base font-medium break-all">
+          {node.name}
+        </h3>
+        <p className="mt-0.5 text-xs text-canvas-muted">Folder</p>
+      </div>
+      <div className="text-canvas-accent">
+        <Action onClick={() => onExpand(node.id)}>
+          {folder.isOpen ? "Close folder" : "Open folder"}
+        </Action>
+      </div>
+      <div>
+        <h4 className="text-xs text-canvas-muted">
+          In this folder ({folder.members.length})
+        </h4>
+        <KeyList keys={folder.members} onGoTo={onGoTo} />
+      </div>
+    </div>
+  )
+}
+
+function KeyList({
+  keys,
+  onGoTo,
+}: {
+  keys: string[]
+  onGoTo: (key: string) => void
+}) {
+  return (
+    <ul className="mt-1 max-h-48 space-y-0.5 overflow-y-auto">
+      {keys.map((key) => (
+        <li key={key}>
+          <button
+            type="button"
+            onClick={() => onGoTo(key)}
+            className="cursor-pointer text-left font-mono text-xs break-all hover:text-canvas-accent"
+          >
+            {key}
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -107,14 +188,7 @@ function SymbolDetails({
   return (
     <div className="space-y-4">
       <div>
-        <button
-          type="button"
-          onClick={() => onSelect(null)}
-          className="mb-3 flex cursor-pointer items-center gap-2 text-xs text-canvas-muted hover:text-canvas-ink"
-        >
-          <ArrowLeft className="size-3.5" />
-          All nodes
-        </button>
+        <BackToNodes onSelect={onSelect} />
         <h3 className="font-mono text-base font-medium break-all">
           {symbol.name}
         </h3>
@@ -166,19 +240,7 @@ function SymbolDetails({
             <h4 className="text-xs text-canvas-muted">
               {label} ({new Set(keys).size})
             </h4>
-            <ul className="mt-1 max-h-48 space-y-0.5 overflow-y-auto">
-              {[...new Set(keys)].map((other) => (
-                <li key={other}>
-                  <button
-                    type="button"
-                    onClick={() => onGoTo(other)}
-                    className="cursor-pointer text-left font-mono text-xs break-all hover:text-canvas-accent"
-                  >
-                    {other}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <KeyList keys={[...new Set(keys)]} onGoTo={onGoTo} />
           </div>
         ) : null
       )}

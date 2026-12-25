@@ -1,4 +1,4 @@
-name: Release Windows EXE
+name: Release Windows app and CLI
 
 on:
   push:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-exe:
-    name: Build & Publish CodeMap.exe
+    name: Build & Publish CodeMap.exe and codemap-cli
     runs-on: windows-latest
 
     steps:
@@ -73,6 +73,12 @@ jobs:
             --hidden-import uvicorn.lifespan.on `
             --exclude-module supabase `
             scripts/run_local.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package and check dist/codemap-cli-windows.zip
+        env:
+          APP_VERSION: ${{ steps.ver.outputs.version }}
+        run: python scripts/build_cli.py
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -86,9 +92,9 @@ jobs:
           $exists = ($LASTEXITCODE -eq 0)
           $ErrorActionPreference = "Stop"
           if ($exists) {
-            gh release upload $tag dist/CodeMap.exe --clobber
+            gh release upload $tag dist/CodeMap.exe dist/codemap-cli-windows.zip --clobber
           } else {
-            gh release create $tag dist/CodeMap.exe --title "CodeMap $tag" --generate-notes
+            gh release create $tag dist/CodeMap.exe dist/codemap-cli-windows.zip --title "CodeMap $tag" --generate-notes
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -96,4 +102,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CodeMap-${{ steps.ver.outputs.version }}
-          path: dist/CodeMap.exe
+          path: |
+            dist/CodeMap.exe
+            dist/codemap-cli-windows.zip
